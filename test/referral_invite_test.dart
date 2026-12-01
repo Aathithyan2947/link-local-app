@@ -44,6 +44,7 @@ ReferralSummary _summary(List<Map<String, dynamic>> referred) => ReferralSummary
   'inviteCode': 'AATH94894D',
   'invitedCount': referred.length,
   'dailyLimit': 500,
+  'pointsPerReferral': 200,
   'referred': referred,
 });
 
@@ -181,6 +182,35 @@ void main() {
       expect(find.text('Meena'), findsOneWidget);
       expect(find.textContaining('Joined via your invite'), findsOneWidget);
       expect(find.textContaining('98'), findsNothing, reason: 'no phone shown');
+    });
+  });
+
+  group('referral points (set per city by the admin; earned once the friend is verified)', () {
+    testWidgets('says what a referral earns, and counts invites as shared (BUG-050)', (tester) async {
+      await _open(tester);
+      expect(find.text('Invites shared'), findsOneWidget);
+      expect(find.text('People Invited'), findsNothing);
+      expect(find.text('You earn 200 points when a friend joins with your code and is verified.'), findsOneWidget);
+    });
+
+    testWidgets('invite sent, signed up waiting for verification, and points earned', (tester) async {
+      await _open(tester, referred: [
+        {'name': 'Ravi', 'invitedName': 'Ravi', 'phone': '9876543210', 'status': 'sent'},
+        {'name': 'Asha', 'profileName': 'Asha', 'status': 'partial_registration', 'pointsCredited': 0},
+        {'name': 'Meena', 'profileName': 'Meena', 'status': 'complete_registration', 'pointsCredited': 200},
+      ]);
+      Finder tile(String name) => find.ancestor(of: find.text(name), matching: find.byType(Row)).first;
+      expect(find.descendant(of: tile('Ravi'), matching: find.text('Pending')), findsOneWidget);
+      expect(find.descendant(of: tile('Asha'), matching: find.text('Signed up')), findsOneWidget);
+      expect(find.text('Signed up · points when verified'), findsOneWidget);
+      expect(find.descendant(of: tile('Meena'), matching: find.text('+200 points')), findsOneWidget);
+    });
+
+    testWidgets('a referral from before points waited for verification still reads Registered', (tester) async {
+      await _open(tester, referred: [
+        {'name': 'Old', 'profileName': 'Old', 'status': 'complete_registration'},
+      ]);
+      expect(find.text('Registered'), findsNWidgets(2), reason: 'the tile chip and the stat label');
     });
   });
 }

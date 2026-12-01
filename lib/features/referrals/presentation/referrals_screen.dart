@@ -57,13 +57,23 @@ class ReferralsScreen extends ConsumerWidget {
             children: [
               Row(
                 children: [
-                  Expanded(child: _StatTile(label: 'People Invited', value: '${s.invitedCount}')),
+                  // Shared, not "sent": whether a message went out can't be known (BUG-050).
+                  Expanded(child: _StatTile(label: 'Invites shared', value: '${s.invitedCount}')),
                   const SizedBox(width: 10),
                   Expanded(child: _StatTile(label: 'Registered', value: '${s.registeredCount}')),
                   const SizedBox(width: 10),
                   Expanded(child: _StatTile(label: 'Points Earned', value: '${s.pointsBalance}')),
                 ],
               ),
+              // Points are set per city in the admin portal, and come once the friend is verified.
+              if (s.pointsPerReferral > 0) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'You earn ${s.pointsPerReferral} points when a friend joins with your code and is verified.',
+                  key: const ValueKey('points-rule'),
+                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                ),
+              ],
               const SizedBox(height: 20),
               Container(
                 padding: const EdgeInsets.all(16),
@@ -178,9 +188,18 @@ class _ReferredTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final registered = person.isRegistered;
+    // Invite sent → signed up (points wait for verification) → points earned.
     final status = registered
         ? 'Joined via your invite · ${relativeTime(person.registeredAt)}'
-        : 'Invite sent · ${relativeTime(person.createdAt)}';
+        : person.isSignedUp
+            ? 'Signed up · points when verified'
+            : 'Invite sent · ${relativeTime(person.createdAt)}';
+    final chip = registered
+        ? (person.pointsCredited > 0 ? '+${person.pointsCredited} points' : 'Registered')
+        : person.isSignedUp
+            ? 'Signed up'
+            : 'Pending';
+    final chipColor = registered ? AppColors.success : (person.isSignedUp ? AppColors.primary : AppColors.warning);
     final subtitle = [?person.phoneLine, status].join(' · ');
     final numberOnly = person.phone != null && person.phoneLine == null && person.invitedName == null;
     return Container(
@@ -209,12 +228,12 @@ class _ReferredTile extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: registered ? AppColors.success.withValues(alpha: 0.12) : AppColors.warning.withValues(alpha: 0.12),
+              color: chipColor.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(
-              registered ? 'Registered' : 'Pending',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: registered ? AppColors.success : AppColors.warning),
+              chip,
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: chipColor),
             ),
           ),
         ],
@@ -291,8 +310,17 @@ class _InviteSheetState extends ConsumerState<_InviteSheet> {
     }
   }
 
+  /// Counted as an invite shared too (BUG-050), though it has no number to follow up.
   Future<void> _shareGenerically() async {
+    // The sheet closes first, and its ref with it.
+    final container = ProviderScope.containerOf(context, listen: false);
     Navigator.of(context).pop();
+    try {
+      await container.read(referralsRepositoryProvider).sendInvite(channel: 'other');
+      container.invalidate(referralsProvider);
+    } catch (_) {
+      // Sharing still goes ahead: the count is bookkeeping.
+    }
     await SharePlus.instance.share(ShareParams(text: _inviteMessage(widget.code)));
   }
 

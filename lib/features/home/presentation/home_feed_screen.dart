@@ -1135,11 +1135,12 @@ class _ReferralBanner extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(info.message.isEmpty ? 'Earn ₹150 for every friend you refer' : info.message,
+                  Text(info.message.isEmpty ? 'Earn points for every friend you refer' : info.message,
                       style: const TextStyle(
                           color: AppColors.textPrimary, fontWeight: FontWeight.w700, fontSize: 15, height: 1.25)),
                   const SizedBox(height: 5),
-                  const Text('Get ₹150 as soon as they make their first booking',
+                  // Points, set per city in the admin portal, come once the friend is verified.
+                  const Text('You get them once your friend joins with your code and is verified',
                       style: TextStyle(color: AppColors.textSecondary, fontSize: 11.5, height: 1.3)),
                   const SizedBox(height: 12),
                   Material(

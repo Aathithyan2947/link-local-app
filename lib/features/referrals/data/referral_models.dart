@@ -13,6 +13,7 @@ class ReferredPerson {
     this.invitedName,
     this.phone,
     this.profileName,
+    this.pointsCredited = 0,
   });
 
   /// The server's ready-made label (kept for older builds; prefer [title]).
@@ -31,6 +32,13 @@ class ReferredPerson {
   /// Their name on LinkLocal once they've joined.
   final String? profileName;
 
+  /// What this referral earned (0 until the friend is verified).
+  final int pointsCredited;
+
+  /// Joined with the code; the points come once they're verified.
+  bool get isSignedUp => status == 'partial_registration';
+
+  /// Verified (or joined before points waited for that): the points are earned.
   bool get isRegistered => status == 'complete_registration';
 
   /// The tile's title: the typed name, else the invited number, else their profile name.
@@ -53,6 +61,7 @@ class ReferredPerson {
         invitedName: j['invitedName'] as String?,
         phone: j['phone'] as String?,
         profileName: j['profileName'] as String?,
+        pointsCredited: _asInt(j['pointsCredited']),
       );
 }
 
@@ -66,6 +75,7 @@ class ReferralSummary {
     required this.dailyLimit,
     required this.dailySent,
     required this.referred,
+    this.pointsPerReferral = 0,
   });
   final String inviteCode;
   final int invitedCount;
@@ -75,6 +85,9 @@ class ReferralSummary {
   final int dailySent;
   final List<ReferredPerson> referred;
 
+  /// What a referral earns this member now, as set for their city in the admin portal.
+  final int pointsPerReferral;
+
   factory ReferralSummary.fromJson(Map<String, dynamic> j) => ReferralSummary(
         inviteCode: j['inviteCode'] as String? ?? '',
         invitedCount: _asInt(j['invitedCount']),
@@ -82,6 +95,7 @@ class ReferralSummary {
         pointsBalance: _asInt(j['pointsBalance']),
         dailyLimit: _asInt(j['dailyLimit']),
         dailySent: _asInt(j['dailySent']),
+        pointsPerReferral: _asInt(j['pointsPerReferral']),
         referred: ((j['referred'] as List?) ?? [])
             .map((e) => ReferredPerson.fromJson(e as Map<String, dynamic>))
             .toList(),

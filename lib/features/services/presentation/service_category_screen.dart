@@ -17,32 +17,40 @@ import '../../reference/reference_repository.dart';
 import '../data/service_profile_repository.dart';
 import 'category_fields_form_screen.dart';
 
-/// Picks the services a provider offers: the sign-up step, or My Services ([editing]).
-class ServiceCategoryScreen extends ConsumerStatefulWidget {
-  const ServiceCategoryScreen({super.key, this.editing = false});
+/// Longest name a typed-in "Other" service may have (the server's limit).
+const kCustomServiceMaxLength = 60;
 
-  /// My Services (BUG-096): the current services come ticked, including a typed-in "Other"
+/// Picks the one service a provider offers (BUG-077/107, Figma "Frame 11"): the sign-up step,
+/// or My Service ([editing]).
+class ServiceCategoryScreen extends ConsumerStatefulWidget {
+  const ServiceCategoryScreen({super.key, this.editing = false, this.returnOnChange = false});
+
+  /// My Service (BUG-096): the current service comes picked, including a typed-in "Other"
   /// still waiting for approval (the list only has approved ones), and Save comes back here
   /// instead of continuing sign-up.
   final bool editing;
+
+  /// Opened from the setup form's Service row: after a change, return `true` to that form
+  /// (which reloads with the new service's questions) instead of offering setup here.
+  final bool returnOnChange;
 
   @override
   ConsumerState<ServiceCategoryScreen> createState() => _ServiceCategoryScreenState();
 }
 
 class _ServiceCategoryScreenState extends ConsumerState<ServiceCategoryScreen> {
-  final Set<int> _selected = {};
-  // A single shared "Other" option shown at the bottom of the whole list.
-  bool _otherSelected = false;
+  /// The picked service from the list (or the provider's own pending one); null with [_other].
+  int? _picked;
+  bool _other = false;
   final _otherCtrl = TextEditingController();
+  final _searchCtrl = TextEditingController();
   String _query = '';
   bool _loading = false;
   String? _error;
 
-  /// My Services only: the services saved before this edit, and the pending ones still kept.
-  Set<int> _initial = {};
-  final List<MyService> _pending = [];
-  final Set<int> _droppedPending = {};
+  /// My Service only: the service saved before this edit, and a typed-in one awaiting approval.
+  MyService? _current;
+  MyService? _pending;
   bool _loadingCurrent = false;
 
   @override
@@ -56,13 +64,15 @@ class _ServiceCategoryScreenState extends ConsumerState<ServiceCategoryScreen> {
     try {
       final services = (await ref.read(myProfileProvider.future)).services;
       if (!mounted) return;
+      // Older accounts could hold several; the first is the one they keep.
+      final current = services.isEmpty ? null : services.first;
       setState(() {
-        _initial = services.map((s) => s.subcategoryId).toSet();
-        _selected.addAll(services.where((s) => !s.isPending).map((s) => s.subcategoryId));
-        _pending.addAll(services.where((s) => s.isPending));
+        _current = current;
+        _picked = current?.subcategoryId;
+        if (current != null && current.isPending) _pending = current;
       });
     } catch (_) {
-      if (mounted) setState(() => _error = "Couldn't load your services. Go back and try again.");
+      if (mounted) setState(() => _error = "Couldn't load your service. Go back and try again.");
     } finally {
       if (mounted) setState(() => _loadingCurrent = false);
     }
@@ -71,6 +81,7 @@ class _ServiceCategoryScreenState extends ConsumerState<ServiceCategoryScreen> {
   @override
   void dispose() {
     _otherCtrl.dispose();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
@@ -79,27 +90,55 @@ class _ServiceCategoryScreenState extends ConsumerState<ServiceCategoryScreen> {
     return n == 'other' || n == 'others';
   }
 
-  Future<void> _continue() async {
-    final ids = [
-      ..._selected,
-      for (final s in _pending)
-        if (!_droppedPending.contains(s.subcategoryId)) s.subcategoryId,
-    ];
-    final customServices = <Map<String, dynamic>>[];
+  void _pick(int id) => setState(() {
+        _picked = id;
+        _other = false;
+        _error = null;
+      });
 
-    if (_otherSelected) {
-      final name = _otherCtrl.text.trim();
-      if (name.isEmpty) {
-        setState(() => _error = 'Please enter the name of your service');
-        return;
+  void _pickOther() => setState(() {
+        _other = true;
+        _picked = null;
+        _error = null;
+      });
+
+  bool get _hasChoice => _other ? _otherCtrl.text.trim().isNotEmpty : _picked != null;
+
+  /// My Service: nothing to save until the pick differs from the current service.
+  bool get _changed => _other || _picked != _current?.subcategoryId;
+
+  String? _pickedName(List<ServiceCategory> categories) {
+    if (_other) return _otherCtrl.text.trim();
+    if (_picked == _pending?.subcategoryId) return _pending?.name;
+    for (final c in categories) {
+      for (final s in c.subcategories) {
+        if (s.id == _picked) return s.name;
       }
-      // No categoryId — the backend files it under a shared "Other" category for approval.
-      customServices.add({'name': name});
     }
+    return null;
+  }
 
-    if (ids.isEmpty && customServices.isEmpty) {
-      setState(() => _error = 'Select at least one service you offer');
+  Future<void> _continue() async {
+    if (!_hasChoice) {
+      setState(() => _error = _other ? 'Please enter the name of your service' : 'Select the service you offer');
       return;
+    }
+    final newName = _pickedName(ref.read(serviceCategoriesProvider).asData?.value ?? const []) ?? 'this service';
+    // Switching service is a real change to the profile, so it's confirmed first.
+    if (widget.editing && _current != null) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Change your service?'),
+          content: Text('Your profile will show $newName instead of ${_current!.name}. '
+              'Your answers for ${_current!.name} are kept if you switch back.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Change')),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
     }
 
     setState(() {
@@ -107,14 +146,18 @@ class _ServiceCategoryScreenState extends ConsumerState<ServiceCategoryScreen> {
       _error = null;
     });
     try {
-      await ref.read(serviceProfileRepositoryProvider).saveServiceTypes(ids, customServices: customServices);
+      await ref.read(serviceProfileRepositoryProvider).saveServiceTypes(
+        _other ? const [] : [_picked!],
+        // No categoryId: the backend files it under a shared "Other" category for approval.
+        customServices: _other ? [{'name': _otherCtrl.text.trim()}] : const [],
+      );
       await ref.read(authControllerProvider.notifier).refreshUser();
       if (!mounted) return;
       if (!widget.editing) {
         context.go(Routes.verificationHold);
         return;
       }
-      await _afterEdit(ids.toSet().difference(_initial));
+      await _afterEdit(newName);
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -122,34 +165,35 @@ class _ServiceCategoryScreenState extends ConsumerState<ServiceCategoryScreen> {
     }
   }
 
-  /// My Services saved: refresh what depends on the services, then offer to answer the setup
-  /// questions a newly added service brings, or come back.
-  Future<void> _afterEdit(Set<int> added) async {
+  /// My Service saved: refresh what depends on the service, then offer to answer the new
+  /// service's setup questions, or come back.
+  Future<void> _afterEdit(String newName) async {
     ref.invalidate(myProfileProvider);
     ref.invalidate(customFieldsProvider);
     ref.invalidate(myProviderFeaturesProvider);
     ref.invalidate(serviceProviderDetailProvider);
+    if (widget.returnOnChange) {
+      Navigator.pop(context, true);
+      return;
+    }
 
-    var newFields = const <CustomField>[];
+    var fields = const <CustomField>[];
     var hasMenu = false;
-    if (added.isNotEmpty) {
-      try {
-        final fields = await ref.read(customFieldsProvider.future);
-        newFields = fields.where((f) => added.contains(f.subcategoryId)).toList();
-        if (newFields.isNotEmpty) hasMenu = (await ref.read(myProviderFeaturesProvider.future)).hasMenu;
-      } catch (_) {
-        // Saved either way; the profile banner still asks for anything required.
-      }
+    try {
+      fields = await ref.read(customFieldsProvider.future);
+      if (fields.isNotEmpty) hasMenu = (await ref.read(myProviderFeaturesProvider.future)).hasMenu;
+    } catch (_) {
+      // Saved either way; the profile banner still asks for anything required.
     }
     if (!mounted) return;
-    final steps = onboardingCategories(newFields, hasMenu: hasMenu);
+    final steps = onboardingCategories(fields, hasMenu: hasMenu);
     if (steps.isNotEmpty) {
       // Saved: Save shouldn't keep spinning behind the question.
       setState(() => _loading = false);
       final setUp = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Set up your new services?'),
+          title: Text('Set up $newName now?'),
           content: const Text('Answer a few questions so neighbours know what you offer.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Later')),
@@ -161,54 +205,58 @@ class _ServiceCategoryScreenState extends ConsumerState<ServiceCategoryScreen> {
       // The chain ends on the provider's own page, clearing this screen off the stack.
       if (setUp == true) return pushOnboardingStep(context, ref, steps);
     }
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Services updated')));
-    Navigator.pop(context);
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Service updated')));
+    Navigator.pop(context, true);
   }
-
-  int get _keptPending => _pending.where((s) => !_droppedPending.contains(s.subcategoryId)).length;
-
-  int get _selectionCount => _selected.length + _keptPending + (_otherSelected ? 1 : 0);
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final categoriesAsync = ref.watch(serviceCategoriesProvider);
+    final canSave = _hasChoice && (!widget.editing || _changed);
 
     return Scaffold(
       backgroundColor: AppColors.surface,
-      appBar: AppBar(title: Text(widget.editing ? 'My Services' : 'Your Services')),
+      appBar: AppBar(title: Text(widget.editing ? 'My Service' : 'Your Service')),
       body: SafeArea(
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('What services do you offer?', style: theme.textTheme.headlineSmall),
-                  const SizedBox(height: 8),
-                  Text(
-                      widget.editing
-                          ? 'Tick every service you offer. Untick one to take it off your profile.'
-                          : 'Browse by category and select all that apply — you can change these anytime.',
-                      style: theme.textTheme.bodyMedium),
-                  const SizedBox(height: 16),
+                  const Text('Pick the one service you offer.', style: TextStyle(color: AppColors.textSecondary)),
+                  const SizedBox(height: 12),
                   TextField(
-                    onChanged: (v) => setState(() => _query = v.toLowerCase()),
-                    decoration: const InputDecoration(
-                      hintText: 'Search your service....',
-                      prefixIcon: Icon(Icons.search, color: AppColors.textMuted),
+                    key: const ValueKey('service-search'),
+                    controller: _searchCtrl,
+                    onChanged: (v) => setState(() => _query = v.toLowerCase().trim()),
+                    decoration: InputDecoration(
+                      hintText: 'Search your service...',
+                      prefixIcon: const Icon(Icons.search, color: AppColors.textMuted),
+                      suffixIcon: _query.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Clear search',
+                              icon: const Icon(Icons.close, color: AppColors.textMuted),
+                              onPressed: () => setState(() {
+                                _searchCtrl.clear();
+                                _query = '';
+                              }),
+                            ),
                     ),
                   ),
                 ],
               ),
             ),
             Expanded(
-              child: _loadingCurrent ? const Center(child: CircularProgressIndicator()) : categoriesAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Center(child: Text('Failed to load services: $e')),
-                data: (categories) => _buildGroupedList(categories),
-              ),
+              child: _loadingCurrent
+                  ? const Center(child: CircularProgressIndicator())
+                  : categoriesAsync.when(
+                      loading: () => const Center(child: CircularProgressIndicator()),
+                      error: (e, _) => Center(child: Text('Failed to load services: $e')),
+                      data: _buildList,
+                    ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
@@ -216,11 +264,9 @@ class _ServiceCategoryScreenState extends ConsumerState<ServiceCategoryScreen> {
                 children: [
                   if (_error != null) ...[ErrorBanner(message: _error!), const SizedBox(height: 12)],
                   PrimaryButton(
-                    label: widget.editing
-                        ? 'Save'
-                        : (_selectionCount == 0 ? 'Continue' : 'Continue ($_selectionCount)'),
+                    label: widget.editing ? 'Save' : 'Continue',
                     loading: _loading,
-                    onPressed: _loadingCurrent ? null : _continue,
+                    onPressed: _loadingCurrent || !canSave ? null : _continue,
                   ),
                 ],
               ),
@@ -231,122 +277,137 @@ class _ServiceCategoryScreenState extends ConsumerState<ServiceCategoryScreen> {
     );
   }
 
-  Widget _buildGroupedList(List<ServiceCategory> categories) {
-    // Category → matching-subcategory sections, with per-category "Other" options removed —
-    // a single shared "Other" lives at the bottom of the whole list instead.
-    final sections = <Widget>[];
-    // My Services: a typed-in service the admin hasn't approved yet isn't in the list below,
-    // so it gets its own rows; unticking one drops it on Save.
-    if (_pending.isNotEmpty) {
-      sections.add(_heading('WAITING FOR APPROVAL'));
-      for (final s in _pending) {
-        final kept = !_droppedPending.contains(s.subcategoryId);
-        sections.add(Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            leading: Icon(Icons.hourglass_top_rounded, color: kept ? AppColors.primary : AppColors.textSecondary),
-            title: Text(s.name,
-                style: TextStyle(fontWeight: FontWeight.w500, color: kept ? AppColors.primary : AppColors.textPrimary)),
-            subtitle: const Text('Shows on your profile once approved', style: TextStyle(fontSize: 12)),
-            trailing: Icon(kept ? Icons.check_circle : Icons.circle_outlined,
-                color: kept ? AppColors.primary : AppColors.divider),
-            onTap: () => setState(() {
-              kept ? _droppedPending.add(s.subcategoryId) : _droppedPending.remove(s.subcategoryId);
-            }),
-          ),
-        ));
-        sections.add(const Divider(height: 1, color: AppColors.border, indent: 20, endIndent: 20));
-      }
+  /// Every service in one list, as in the Figma: an icon and the name, the category only where
+  /// two categories share a name. Each category's own "Other" is left out for the one at the end.
+  Widget _buildList(List<ServiceCategory> categories) {
+    final all = [
+      for (final c in categories)
+        for (final s in c.subcategories)
+          if (!_isOther(s)) (service: s, category: c.name),
+    ];
+    final nameCount = <String, int>{};
+    for (final e in all) {
+      final n = e.service.name.toLowerCase().trim();
+      nameCount[n] = (nameCount[n] ?? 0) + 1;
     }
-    for (final cat in categories) {
-      final subs = cat.subcategories
-          .where((s) => !_isOther(s))
-          .where((s) => s.name.toLowerCase().contains(_query) || cat.name.toLowerCase().contains(_query))
-          .toList();
-      if (subs.isEmpty) continue;
+    final shown = all
+        .where((e) => e.service.name.toLowerCase().contains(_query) || e.category.toLowerCase().contains(_query))
+        .toList();
 
-      sections.add(_heading(cat.name.toUpperCase()));
-
-      for (final s in subs) {
-        final selected = _selected.contains(s.id);
-        sections.add(Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      children: [
+        // My Service: a typed-in service the admin hasn't approved yet isn't in the list.
+        if (_pending case final MyService p)
+          _ServiceRow(
+            key: ValueKey('service-${p.subcategoryId}'),
+            leading: const Icon(Icons.hourglass_top_rounded, size: 24),
+            name: p.name,
+            subtitle: 'Waiting for approval',
+            selected: _picked == p.subcategoryId,
+            onTap: () => _pick(p.subcategoryId),
+          ),
+        for (final e in shown)
+          _ServiceRow(
+            key: ValueKey('service-${e.service.id}'),
             leading: ServiceIcon(
-                serviceName: s.name, size: 24, color: selected ? AppColors.primary : AppColors.textSecondary),
-            title: Text(s.name,
-                style: TextStyle(fontWeight: FontWeight.w500, color: selected ? AppColors.primary : AppColors.textPrimary)),
-            trailing: Icon(
-              selected ? Icons.check_circle : Icons.circle_outlined,
-              color: selected ? AppColors.primary : AppColors.divider,
+              serviceName: e.service.name,
+              size: 24,
+              color: _picked == e.service.id ? AppColors.primary : AppColors.textSecondary,
             ),
-            onTap: () => setState(() {
-              selected ? _selected.remove(s.id) : _selected.add(s.id);
-            }),
+            name: e.service.name,
+            subtitle: (nameCount[e.service.name.toLowerCase().trim()] ?? 0) > 1 ? e.category : null,
+            selected: _picked == e.service.id,
+            onTap: () => _pick(e.service.id),
           ),
-        ));
-        sections.add(const Divider(height: 1, color: AppColors.border, indent: 20, endIndent: 20));
-      }
-    }
-
-    if (sections.isEmpty && _query.isNotEmpty) {
-      sections.add(const Padding(
-        padding: EdgeInsets.fromLTRB(20, 24, 20, 4),
-        child: Text("No matching services — add yours under “Other” below.",
-            style: TextStyle(color: AppColors.textSecondary)),
-      ));
-    }
-
-    // ── Single shared "Other" at the bottom ──
-    sections.add(const Padding(
-      padding: EdgeInsets.fromLTRB(20, 18, 20, 8),
-      child: Text('CAN’T FIND YOURS?',
-          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, letterSpacing: 0.6, color: AppColors.textSecondary)),
-    ));
-    sections.add(Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Column(
-        children: [
-          ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            leading: Icon(Icons.more_horiz, color: _otherSelected ? AppColors.primary : AppColors.textSecondary),
-            title: Text('Other (enter your service)',
-                style: TextStyle(fontWeight: FontWeight.w500, color: _otherSelected ? AppColors.primary : AppColors.textPrimary)),
-            trailing: Icon(
-              _otherSelected ? Icons.check_circle : Icons.circle_outlined,
-              color: _otherSelected ? AppColors.primary : AppColors.divider,
-            ),
-            onTap: () => setState(() => _otherSelected = !_otherSelected),
+        if (shown.isEmpty && _query.isNotEmpty)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(8, 20, 8, 8),
+            child: Text('No matching services. Add yours under “Other” below.',
+                style: TextStyle(color: AppColors.textSecondary)),
           ),
-          if (_otherSelected)
-            Padding(
-              padding: const EdgeInsets.only(left: 4, right: 4, bottom: 8),
-              child: TextField(
-                controller: _otherCtrl,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                  hintText: 'Name your service',
-                  prefixIcon: Icon(Icons.edit_outlined, color: AppColors.textMuted),
-                ),
-                onChanged: (_) {
-                  if (_error != null) setState(() => _error = null);
-                },
-              ),
-            ),
-        ],
-      ),
-    ));
-
-    return ListView(padding: const EdgeInsets.only(bottom: 12), children: sections);
-  }
-
-  Widget _heading(String text) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
-        child: Text(
-          text,
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12, letterSpacing: 0.6, color: AppColors.textSecondary),
+        _ServiceRow(
+          key: const ValueKey('service-other'),
+          leading: const Icon(Icons.more_horiz, size: 24),
+          name: 'Other',
+          selected: _other,
+          onTap: _pickOther,
         ),
-      );
+        if (_other)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+            child: TextField(
+              key: const ValueKey('other-service-name'),
+              controller: _otherCtrl,
+              autofocus: true,
+              maxLength: kCustomServiceMaxLength,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                hintText: 'Name your service',
+                prefixIcon: Icon(Icons.edit_outlined, color: AppColors.textMuted),
+              ),
+              onChanged: (_) => setState(() => _error = null),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// One service in the list: picked shows green with a tick.
+class _ServiceRow extends StatelessWidget {
+  const _ServiceRow({
+    super.key,
+    required this.leading,
+    required this.name,
+    required this.selected,
+    required this.onTap,
+    this.subtitle,
+  });
+
+  final Widget leading;
+  final String name;
+  final String? subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? AppColors.primary : AppColors.textPrimary;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected ? AppColors.primary.withValues(alpha: 0.08) : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
+            child: Row(
+              children: [
+                IconTheme(
+                  data: IconThemeData(color: selected ? AppColors.primary : AppColors.textSecondary),
+                  child: leading,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(name, style: TextStyle(fontWeight: FontWeight.w500, fontSize: 15, color: color)),
+                      if (subtitle != null)
+                        Text(subtitle!, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                    ],
+                  ),
+                ),
+                if (selected) const Icon(Icons.check_circle, color: AppColors.primary, size: 22),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

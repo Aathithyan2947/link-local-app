@@ -22,7 +22,6 @@ import 'package:link_local/features/reference/reference_repository.dart';
 import 'package:link_local/features/services/data/field_merge.dart';
 import 'package:link_local/features/services/data/service_profile_repository.dart';
 import 'package:link_local/features/services/presentation/category_fields_form_screen.dart';
-import 'package:link_local/features/services/presentation/service_category_screen.dart';
 
 /// Provider 70 (profile 7): offers Yoga, and typed in "Pottery classes", still awaiting approval.
 class _Provider extends AuthController {
@@ -141,73 +140,13 @@ Future<void> _pump(WidgetTester tester, _Services services, Widget screen, {Auth
   await tester.pumpAndSettle();
 }
 
-Finder _row(String name) => find.ancestor(of: find.text(name), matching: find.byType(ListTile));
-bool _ticked(WidgetTester tester, String name) =>
-    find.descendant(of: _row(name), matching: find.byIcon(Icons.check_circle)).evaluate().isNotEmpty;
-
 Future<void> _save(WidgetTester tester) async {
   await tester.tap(find.text('Save'));
   await tester.pumpAndSettle();
 }
 
 void main() {
-  group('BUG-096: My Services', () {
-    testWidgets('opens with the current services ticked, keeps a pending one, and saves a change', (tester) async {
-      final services = _Services();
-      await _pump(tester, services, const ServiceCategoryScreen(editing: true));
-
-      expect(find.text('My Services'), findsOneWidget);
-      expect(_ticked(tester, 'Yoga instructor'), isTrue);
-      expect(_ticked(tester, 'Zumba trainer'), isFalse);
-      expect(find.text('WAITING FOR APPROVAL'), findsOneWidget,
-          reason: 'a typed-in service is not in the approved list, so it gets its own row');
-      expect(_ticked(tester, 'Pottery classes'), isTrue);
-
-      await tester.tap(find.text('Hair stylist'));
-      await tester.pump();
-      await _save(tester);
-
-      expect(services.savedServices.single, unorderedEquals([11, 21, 31]));
-      expect(find.text('Services updated'), findsOneWidget);
-      expect(find.byType(ServiceCategoryScreen), findsNothing, reason: 'back where My Services was opened');
-    });
-
-    testWidgets('unticking services removes them; nothing ticked is not saved', (tester) async {
-      final services = _Services();
-      await _pump(tester, services, const ServiceCategoryScreen(editing: true));
-
-      await tester.tap(find.text('Pottery classes'));
-      await tester.pump();
-      expect(_ticked(tester, 'Pottery classes'), isFalse);
-      await tester.tap(find.text('Yoga instructor'));
-      await tester.pump();
-      await _save(tester);
-      expect(find.text('Select at least one service you offer'), findsOneWidget);
-      expect(services.savedServices, isEmpty);
-
-      await tester.tap(find.text('Zumba trainer'));
-      await tester.pump();
-      await _save(tester);
-      expect(services.savedServices.single, [12]);
-    });
-
-    testWidgets('a new service with setup questions offers to answer them now', (tester) async {
-      final services = _Services([
-        _field(1, 11, 'payment', 'Fee per session', value: '500'),
-        _field(2, 21, 'payment', 'Fee per visit', type: 'number', required: true),
-      ]);
-      await _pump(tester, services, const ServiceCategoryScreen(editing: true));
-      await tester.tap(find.text('Hair stylist'));
-      await tester.pump();
-      await _save(tester);
-
-      expect(find.text('Set up your new services?'), findsOneWidget);
-      await tester.tap(find.text('Set up now'));
-      await tester.pumpAndSettle();
-      expect(find.byType(CategoryFieldsFormScreen), findsOneWidget);
-      expect(find.text('Payment & Fee'), findsOneWidget);
-    });
-  });
+  // Picking and changing the one service (BUG-096, single since BUG-077/107): one_service_test.dart.
 
   group('BUG-099: questions several services share are asked once', () {
     test('merges copies in Basic Details, Travel and Delivery; Payment stays per service', () {
@@ -325,7 +264,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets("the owner sees all of theirs, the pending one marked, with a pencil to My Services", (tester) async {
+    testWidgets("the owner sees all of theirs, the pending one marked, with a pencil to My Service", (tester) async {
       await openDetail(tester, _Provider.new);
       const line = 'Yoga instructor · Hair stylist · Pottery classes (awaiting approval)';
       expect(find.text(line), findsOneWidget);
@@ -333,7 +272,7 @@ void main() {
       final row = find.ancestor(of: find.text(line), matching: find.byType(Row)).first;
       await tester.tap(find.descendant(of: row, matching: find.byIcon(Icons.edit_outlined)));
       await tester.pumpAndSettle();
-      expect(find.text('My Services'), findsOneWidget);
+      expect(find.text('My Service'), findsOneWidget);
     });
 
     testWidgets('a visitor sees every approved service and nothing pending', (tester) async {

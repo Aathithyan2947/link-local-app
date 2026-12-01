@@ -122,7 +122,7 @@ class ProfileTab extends ConsumerWidget {
                     () => context.pushPage(MaterialPageRoute(builder: (_) => const SpDashboardScreen()))),
               // Add or remove services after sign-up (BUG-096).
               if (user?.isServiceProvider == true)
-                _MenuItem(Icons.handyman_outlined, 'My Services',
+                _MenuItem(Icons.handyman_outlined, 'My Service',
                     () => context.pushPage(MaterialPageRoute(builder: (_) => const ServiceCategoryScreen(editing: true)))),
               _MenuItem(Icons.account_circle_outlined, 'My Profile', () => _openMyProfile(context, ref)),
             ]),

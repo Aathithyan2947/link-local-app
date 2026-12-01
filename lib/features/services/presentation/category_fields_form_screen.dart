@@ -28,6 +28,7 @@ import '../data/basic_details_fields.dart';
 import '../data/field_merge.dart';
 import '../data/service_profile_repository.dart';
 import 'area_picker_screen.dart';
+import 'service_category_screen.dart';
 import '../../../core/navigation/push_guard.dart';
 
 /// Fixed category order/labels matching the Figma "Tutor Flow" onboarding screens.
@@ -186,6 +187,10 @@ class _CategoryFieldsFormScreenState extends ConsumerState<CategoryFieldsFormScr
   String? _error;
   /// Per-field problems, shown under the field itself (keyed by fieldId).
   final _fieldErrors = <int, String>{};
+
+  /// The steps after this one: [CategoryFieldsFormScreen.nextCategories], until the provider
+  /// changes their service from the Service row and the new service brings its own.
+  late List<String>? _next = widget.nextCategories;
 
   @override
   void initState() {
@@ -379,7 +384,7 @@ class _CategoryFieldsFormScreenState extends ConsumerState<CategoryFieldsFormScr
       // (e.g. the Profile tab's "Delivery settings" menu item), where didPopNext never fires.
       ref.invalidate(serviceProviderDetailProvider);
       if (!mounted) return;
-      final next = widget.nextCategories;
+      final next = _next;
       if (next == null) {
         // Standalone edit (opened via a profile-view edit-pencil) — save and return.
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${widget.categoryLabel} saved')));
@@ -419,7 +424,7 @@ class _CategoryFieldsFormScreenState extends ConsumerState<CategoryFieldsFormScr
   }
 
   String get _buttonLabel {
-    final next = widget.nextCategories;
+    final next = _next;
     if (next == null) return 'Save';
     return next.isEmpty ? 'Confirm' : 'Next';
   }
@@ -448,6 +453,7 @@ class _CategoryFieldsFormScreenState extends ConsumerState<CategoryFieldsFormScr
               : ListView(
                   padding: const EdgeInsets.all(24),
                   children: [
+                    if (widget.category == 'basic_details') ...[_serviceRow(), const SizedBox(height: 16)],
                     for (final (i, f) in fields.indexed) ...[
                       // Payment and Service Type are asked per service: say which one.
                       if (_perServiceHeadings(fields) && (i == 0 || fields[i - 1].subcategoryName != f.subcategoryName))
@@ -460,6 +466,86 @@ class _CategoryFieldsFormScreenState extends ConsumerState<CategoryFieldsFormScr
                   ],
                 ),
     );
+  }
+
+  /// Basic Details opens with the provider's one service, as the Figma's "Service Category"
+  /// (BUG-077), with Change to pick another.
+  Widget _serviceRow() {
+    final service = ref.watch(myProfileProvider).asData?.value.services.firstOrNull;
+    final name = service == null
+        ? 'Not chosen yet'
+        : service.isPending
+            ? '${service.name} (waiting for approval)'
+            : service.name;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(bottom: 6),
+          child: Text('Service', style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.w600)),
+        ),
+        InputDecorator(
+          key: const ValueKey('service-row'),
+          decoration: InputDecoration(
+            suffixIcon: TextButton(onPressed: _saving ? null : _changeService, child: const Text('Change')),
+          ),
+          child: Text(name, style: const TextStyle(color: AppColors.ink)),
+        ),
+      ],
+    );
+  }
+
+  /// A different service asks different questions, and may have other steps after this one:
+  /// reload this step with the new service's questions, or move to its first step.
+  Future<void> _changeService() async {
+    final changed = await context.pushPage<bool>(MaterialPageRoute(
+      builder: (_) => const ServiceCategoryScreen(editing: true, returnOnChange: true),
+    ));
+    if (changed != true || !mounted) return;
+    if (_next == null) return _reload(); // a standalone edit stays on Basic Details
+
+    List<CustomField> fields;
+    try {
+      fields = await ref.read(serviceProfileRepositoryProvider).getCustomFields();
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+      return;
+    }
+    if (!mounted) return;
+    final steps = onboardingCategories(fields);
+    if (steps.isNotEmpty && steps.first == widget.category) {
+      _next = steps.sublist(1);
+      return _reload();
+    }
+    if (steps.isEmpty) return pushOnboardingStep(context, ref, steps);
+    await Navigator.of(context).pushReplacement(MaterialPageRoute(
+      builder: (_) => CategoryFieldsFormScreen(
+        category: steps.first,
+        categoryLabel: kCategoryLabels[steps.first] ?? steps.first,
+        nextCategories: steps.sublist(1),
+      ),
+    ));
+  }
+
+  /// Loads this step again from scratch (after a change of service).
+  Future<void> _reload() async {
+    final old = _ctrls.values.toList();
+    setState(() {
+      _fields = null;
+      _merged = null;
+      _error = null;
+      _ctrls.clear();
+      _pincodeSelections.clear();
+      _prefilled.clear();
+      _fieldErrors.clear();
+    });
+    // The old fields leave the tree on the next frame; their controllers go after that.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final c in old) {
+        c.dispose();
+      }
+    });
+    await _load();
   }
 
   bool _perServiceHeadings(List<CustomField> fields) =>

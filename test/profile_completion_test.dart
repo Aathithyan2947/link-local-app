@@ -169,7 +169,7 @@ void main() {
         'About you',
         'Education',
         'Profession',
-        'Services',
+        'Service',
         'Business details',
         'Menu items',
       ]) {

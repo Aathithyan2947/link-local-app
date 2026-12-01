@@ -255,7 +255,7 @@ String? _servicesLine(ServiceProviderDetail sp, bool isOwner) {
     if (isOwner) ...sp.pendingServices.map((n) => '$n (awaiting approval)'),
   ];
   if (names.isNotEmpty) return names.join(' · ');
-  return isOwner && sp.isServiceProvider ? 'Add your services' : null;
+  return isOwner && sp.isServiceProvider ? 'Add your service' : null;
 }
 
 class _EditIconButton extends StatelessWidget {
@@ -462,7 +462,7 @@ class _ProfileHeaderState extends ConsumerState<_ProfileHeader> {
                                 style: const TextStyle(
                                     color: AppColors.primary, fontWeight: FontWeight.w600, fontSize: 14)),
                           ),
-                          // My Services (BUG-096); this page refetches when it closes.
+                          // My Service (BUG-096, one service since BUG-107); this page refetches when it closes.
                           if (isOwner && sp.isServiceProvider)
                             _EditIconButton(
                               onTap: () => context.pushPage(MaterialPageRoute(

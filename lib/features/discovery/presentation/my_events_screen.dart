@@ -18,7 +18,8 @@ import '../../../core/navigation/push_guard.dart';
 ///
 /// Hosted and Joined list only events that aren't over (an "Ongoing" chip while one runs);
 /// once over they move to Past Events, marked Closed (BUG-101/102). "Events near you" offers
-/// only events still open to join, not the member's own or ones they're already in.
+/// only events still open to join, not the member's own or ones they're already in. The host's
+/// cards, past ones too, can create a child event: the same event on another date (BUG-121).
 class MyEventsScreen extends ConsumerStatefulWidget {
   const MyEventsScreen({super.key});
 
@@ -58,6 +59,40 @@ class _MyEventsScreenState extends ConsumerState<MyEventsScreen> {
     }
   }
 
+  Future<void> _createChild(int id) async {
+    if (!await ensureAddressProof(context, ref, action: 'host an event')) return;
+    try {
+      final detail = await ref.read(discoveryRepositoryProvider).event(id);
+      if (!mounted) return;
+      await context.pushPage(MaterialPageRoute(builder: (_) => CreateEventScreen(childOf: detail)));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open event')));
+    }
+  }
+
+  /// "Create a child event" next to a hosted card's own action.
+  Widget _withChildButton(int id, Widget action) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: 30,
+            width: 30,
+            child: IconButton.outlined(
+              key: ValueKey('create-child-$id'),
+              tooltip: 'Create a child event',
+              padding: EdgeInsets.zero,
+              iconSize: 16,
+              color: AppColors.primary,
+              style: IconButton.styleFrom(side: const BorderSide(color: AppColors.primary)),
+              onPressed: () => _createChild(id),
+              icon: const Icon(Icons.event_repeat),
+            ),
+          ),
+          const SizedBox(width: 6),
+          action,
+        ],
+      );
+
   Future<void> _join(int id) async {
     if (!await ensureAddressProof(context, ref, action: 'join an event')) return;
     try {
@@ -93,19 +128,22 @@ class _MyEventsScreenState extends ConsumerState<MyEventsScreen> {
               cardBuilder: (e) => EventCard(
                 event: e,
                 onTap: () => _openDetail(e.id),
-                trailing: e.hasStarted
-                    ? const EventStateChip.ongoing()
-                    : OutlinedButton.icon(
-                        onPressed: () => _edit(e.id),
-                        icon: const Icon(Icons.edit_outlined, size: 14),
-                        label: const Text('Edit', style: TextStyle(fontSize: 12)),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                          minimumSize: const Size(0, 30),
-                          side: const BorderSide(color: AppColors.primary),
-                          foregroundColor: AppColors.primary,
+                trailing: _withChildButton(
+                  e.id,
+                  e.hasStarted
+                      ? const EventStateChip.ongoing()
+                      : OutlinedButton.icon(
+                          onPressed: () => _edit(e.id),
+                          icon: const Icon(Icons.edit_outlined, size: 14),
+                          label: const Text('Edit', style: TextStyle(fontSize: 12)),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                            minimumSize: const Size(0, 30),
+                            side: const BorderSide(color: AppColors.primary),
+                            foregroundColor: AppColors.primary,
+                          ),
                         ),
-                      ),
+                ),
               ),
             ),
             const SizedBox(height: 20),
@@ -132,7 +170,9 @@ class _MyEventsScreenState extends ConsumerState<MyEventsScreen> {
               cardBuilder: (e) => EventCard(
                 event: e,
                 onTap: () => _openDetail(e.id),
-                trailing: const EventStateChip.closed(),
+                trailing: e.isHost
+                    ? _withChildButton(e.id, const EventStateChip.closed())
+                    : const EventStateChip.closed(),
               ),
             ),
             const SizedBox(height: 20),

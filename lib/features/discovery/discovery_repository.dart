@@ -176,6 +176,13 @@ class DiscoveryRepository {
 
   Future<void> updateEvent(int id, Map<String, dynamic> data) async => _dio.patch('/events/$id', data: data);
 
+  /// "Create a child event" (BUG-121): runs event [id] again; only who sees it, the date, time
+  /// and free/paid are sent; the server copies the rest from the main event. Returns the new id.
+  Future<int> cloneEvent(int id, Map<String, dynamic> data) async {
+    final res = await _dio.post('/events/$id/clone', data: data);
+    return (res.data['data']['id'] as num).toInt();
+  }
+
   /// Events the current user hosts vs. has joined.
   Future<MyEvents> myEvents() async {
     final res = await _dio.get('/events/mine');

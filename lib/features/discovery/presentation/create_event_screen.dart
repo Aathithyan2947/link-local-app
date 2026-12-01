@@ -22,13 +22,17 @@ import '../discovery_repository.dart';
 import '../event_lists_refresh.dart';
 import 'event_detail_screen.dart';
 
-/// Form to host a new event, or edit one you already host when [event] is passed.
+/// Form to host a new event, edit one you already host when [event] is passed, or create a
+/// child event of [childOf] (BUG-121).
 /// Create uploads an optional cover image via /media then POSTs to /events and opens the
-/// created event; edit PATCHes the existing event and pops back.
+/// created event; edit PATCHes the existing event and pops back; a child event POSTs only
+/// what may differ (who sees it, date, time, free/paid) to /events/:id/clone and opens it.
 class CreateEventScreen extends ConsumerStatefulWidget {
-  const CreateEventScreen({super.key, this.event});
+  const CreateEventScreen({super.key, this.event, this.childOf});
   final EventDetail? event;
+  final EventDetail? childOf;
   bool get isEdit => event != null;
+  bool get isChild => childOf != null;
 
   @override
   ConsumerState<CreateEventScreen> createState() => _CreateEventScreenState();
@@ -64,10 +68,23 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   String? _dateError;
   String? _timeError;
 
+  /// What a child event can change; the rest stays as its main event has it.
+  static const _childEditable = {'audience', 'date', 'startTime', 'isPaid', 'price'};
+
+  /// Why [field] can't change, or null: a child event keeps its main event's details
+  /// (`main_event`), and once people have joined the date, place and price stay put (`joined`).
+  /// When editing, the server decides.
+  String? _lockReason(String field) {
+    if (widget.isChild) return _childEditable.contains(field) ? null : 'main_event';
+    return widget.event?.lockedFields[field];
+  }
+
+  bool _locked(String field) => _lockReason(field) != null;
+
   @override
   void initState() {
     super.initState();
-    final e = widget.event;
+    final e = widget.event ?? widget.childOf;
     if (e == null) return;
     _title.text = e.title;
     _description.text = e.description ?? '';
@@ -90,6 +107,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         ..clear()
         ..addAll(e.rawMaterials.map((m) => TextEditingController(text: m)));
     }
+    // A child event is the same event on a new date: the host picks it. The time stays the main
+    // event's (repeat sessions usually keep it) and can still be changed.
+    if (widget.isChild) _date = null;
   }
 
   @override
@@ -143,6 +163,20 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     setState(() => _submitting = true);
     try {
       final repo = ref.read(discoveryRepositoryProvider);
+      if (widget.isChild) {
+        final id = await repo.cloneEvent(widget.childOf!.id, {
+          'date': _date!.toIso8601String(),
+          'startTime': '${_time!.hour.toString().padLeft(2, '0')}:${_time!.minute.toString().padLeft(2, '0')}',
+          'audience': _audience,
+          'isPaid': _isPaid,
+          if (_isPaid && _price.text.trim().isNotEmpty) 'price': double.tryParse(_price.text.trim()),
+        });
+        if (!mounted) return;
+        ref.invalidateEventLists();
+        ref.invalidate(eventDetailProvider(widget.childOf!.id));
+        Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => EventDetailScreen(id: id)));
+        return;
+      }
       String? photoUrl;
       if (_image != null) photoUrl = await repo.uploadImage(_image!.path, type: 'event');
 
@@ -208,6 +242,11 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         _timeError = fields['startTime'];
       });
       _formKey.currentState!.validate();
+      // A field the form has no message spot for (or a locked one) still gets said.
+      final unshown = fields.entries.where((f) => !_shownErrorFields.contains(f.key) || _locked(f.key));
+      if (unshown.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(unshown.first.value)));
+      }
       return;
     }
     final fallback = widget.isEdit ? 'Could not save event' : 'Could not create event';
@@ -216,18 +255,65 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     );
   }
 
+  /// Server field errors the form shows under a field of its own.
+  static const _shownErrorFields = {
+    'title', 'description', 'date', 'startTime', 'durationMinutes', 'location', 'onlineLink', 'price',
+    'maxAttendees', 'rawMaterials',
+  };
+
+  /// A locked field stays visible but greyed out and can't be touched.
+  Widget _lockable(String field, Widget child) => _locked(field)
+      ? KeyedSubtree(
+          key: ValueKey('locked-$field'),
+          child: AbsorbPointer(child: Opacity(opacity: 0.5, child: child)),
+        )
+      : child;
+
+  /// Says why fields are greyed out: a child event, or people have joined.
+  Widget? _lockNote() {
+    final String text;
+    if (widget.isChild) {
+      text = 'A child event copies "${widget.childOf!.title}". You can change who sees it, the date, the time '
+          'and the price.';
+    } else if (widget.event?.lockedFields.containsValue('main_event') == true) {
+      text = 'This is a child event: only who can see it, the date, the time and the price can be changed.';
+    } else if (widget.event?.lockedFields.containsValue('joined') == true) {
+      text = "People have joined, so the date, time, place and price can't be changed. Create a child event "
+          'for a new date, or contact support.';
+    } else {
+      return null;
+    }
+    return Container(
+      key: const ValueKey('lock-note'),
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: AppColors.primarySurface, borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.lock_outline, size: 18, color: AppColors.primary),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 13, height: 1.4, color: AppColors.ink))),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final place = ref.watch(myProfileProvider).asData?.value.place;
+    final lockNote = _lockNote();
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(title: Text(widget.isEdit ? 'Edit Event' : 'Host an Event')),
+      appBar: AppBar(
+          title: Text(widget.isChild ? 'Create a child event' : (widget.isEdit ? 'Edit Event' : 'Host an Event'))),
       body: Form(
         key: _formKey,
         autovalidateMode: AutovalidateMode.onUserInteraction,
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
+            ?lockNote,
             Align(
               alignment: Alignment.centerLeft,
               child: AudiencePicker(
@@ -239,7 +325,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            _imagePicker(),
+            _lockable('photoUrl', _imagePicker()),
             const SizedBox(height: 16),
             // Same rules and counters as Start a Group's name and description.
             _field(_title, 'Event title', serverKey: 'title',
@@ -251,39 +337,47 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                 maxLength: ContentLimits.description, validator: ContentLimits.descriptionError),
             const SizedBox(height: 12),
             Row(children: [
-              Expanded(child: _dateField()),
+              Expanded(child: _lockable('date', _dateField())),
               const SizedBox(width: 12),
-              Expanded(child: _timeField()),
+              Expanded(child: _lockable('startTime', _timeField())),
             ]),
             const SizedBox(height: 12),
             _field(_duration, 'Duration (minutes)', serverKey: 'durationMinutes',
                 keyboard: TextInputType.number, formatters: kIntegerInput, validator: ContentLimits.durationError),
             const SizedBox(height: 16),
-            _modeSelector(),
+            _lockable('mode', _modeSelector()),
             const SizedBox(height: 12),
             if (_mode == 'offline')
-              PlaceSearchField(
-                controller: _location,
-                // Suggestions come from the host's own city.
-                cityId: ref.watch(myProfileProvider).asData?.value.cityId,
-                onChanged: (p) {
-                  _place = p;
-                  if (_serverErrors.containsKey('location')) {
-                    setState(() => _serverErrors = {..._serverErrors}..remove('location'));
-                  }
-                },
-                validator: (v) => _serverErrors['location'] ?? ContentLimits.locationError(v ?? ''),
+              _lockable(
+                'location',
+                PlaceSearchField(
+                  controller: _location,
+                  // Suggestions come from the host's own city.
+                  cityId: ref.watch(myProfileProvider).asData?.value.cityId,
+                  onChanged: (p) {
+                    _place = p;
+                    if (_serverErrors.containsKey('location')) {
+                      setState(() => _serverErrors = {..._serverErrors}..remove('location'));
+                    }
+                  },
+                  validator: (v) =>
+                      _locked('location') ? null : _serverErrors['location'] ?? ContentLimits.locationError(v ?? ''),
+                ),
               )
             else
               _field(_onlineLink, 'Online link', serverKey: 'onlineLink', keyboard: TextInputType.url,
                   validator: ContentLimits.onlineLinkError),
             const SizedBox(height: 16),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              activeTrackColor: AppColors.primary,
-              title: const Text('Paid event', style: TextStyle(fontWeight: FontWeight.w600)),
-              value: _isPaid,
-              onChanged: (v) => setState(() => _isPaid = v),
+            _lockable(
+              'isPaid',
+              SwitchListTile.adaptive(
+                key: const ValueKey('paid-switch'),
+                contentPadding: EdgeInsets.zero,
+                activeTrackColor: AppColors.primary,
+                title: const Text('Paid event', style: TextStyle(fontWeight: FontWeight.w600)),
+                value: _isPaid,
+                onChanged: (v) => setState(() => _isPaid = v),
+              ),
             ),
             if (_isPaid)
               _field(_price, 'Price (₹)', serverKey: 'price', keyboard: kDecimalKeyboard, formatters: kDecimalInput,
@@ -294,22 +388,30 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             const SizedBox(height: 20),
             const Text('What to bring / Guidelines', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
             const SizedBox(height: 8),
-            ..._materials.asMap().entries.map((e) => _materialRow(e.key)),
-            if (_serverErrors['rawMaterials'] case final msg?)
-              Text(msg, style: const TextStyle(color: AppColors.error, fontSize: 12)),
-            // At most 20 items, the server's limit too.
-            if (_materials.length < ContentLimits.materialItems)
-              TextButton.icon(
-                onPressed: () => setState(() => _materials.add(TextEditingController())),
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Add item'),
+            _lockable(
+              'rawMaterials',
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ..._materials.asMap().entries.map((e) => _materialRow(e.key)),
+                  if (_serverErrors['rawMaterials'] case final msg?)
+                    Text(msg, style: const TextStyle(color: AppColors.error, fontSize: 12)),
+                  // At most 20 items, the server's limit too.
+                  if (_materials.length < ContentLimits.materialItems && !_locked('rawMaterials'))
+                    TextButton.icon(
+                      onPressed: () => setState(() => _materials.add(TextEditingController())),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Add item'),
+                    ),
+                ],
               ),
+            ),
             const SizedBox(height: 20),
             ElevatedButton(
               onPressed: _submitting ? null : _submit,
               child: _submitting
                   ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                  : Text(widget.isEdit ? 'Save Changes' : 'Create Event'),
+                  : Text(widget.isChild ? 'Create Child Event' : (widget.isEdit ? 'Save Changes' : 'Create Event')),
             ),
           ],
         ),
@@ -347,7 +449,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       );
 
   /// A form field whose message comes from [validator] (the shared ContentLimits rules), or
-  /// from the server for [serverKey] until the field is edited again.
+  /// from the server for [serverKey] until the field is edited again. A locked field (see
+  /// [_lockReason]) is greyed out and not checked: it can't be fixed here.
   Widget _field(TextEditingController c, String label,
       {required String serverKey,
       required String? Function(String) validator,
@@ -355,6 +458,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       int? maxLength,
       TextInputType? keyboard,
       List<TextInputFormatter>? formatters}) {
+    if (_locked(serverKey)) {
+      return _lockable(serverKey, TextFormField(controller: c, maxLines: maxLines, decoration: InputDecoration(labelText: label)));
+    }
     return TextFormField(
       controller: c,
       maxLines: maxLines,
@@ -441,10 +547,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
               child: TextFormField(
                 controller: _materials[i],
                 decoration: const InputDecoration(hintText: 'e.g. Yoga mat', isDense: true, errorMaxLines: 2),
-                validator: (v) => ContentLimits.materialError(v ?? ''),
+                validator: (v) => _locked('rawMaterials') ? null : ContentLimits.materialError(v ?? ''),
               ),
             ),
-            if (_materials.length > 1)
+            if (_materials.length > 1 && !_locked('rawMaterials'))
               IconButton(
                 icon: const Icon(Icons.remove_circle_outline, color: AppColors.textMuted),
                 onPressed: () => setState(() {

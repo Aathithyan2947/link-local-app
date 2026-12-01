@@ -16,10 +16,12 @@ import '../../payments/presentation/payment_method_screen.dart';
 import '../data/event_detail_models.dart';
 import '../discovery_repository.dart';
 import '../event_lists_refresh.dart';
+import 'create_event_screen.dart';
 import 'widgets/discover_cards.dart';
 
 /// Full event detail — the "Workshop details" frame. Join (a paid event through the payment
-/// flow) / rate.
+/// flow) / rate. Ratings and reviews cover the whole series (the main event and its child
+/// events); the host can create a child event (BUG-121).
 class EventDetailScreen extends ConsumerStatefulWidget {
   const EventDetailScreen({super.key, required this.id});
   final int id;
@@ -32,6 +34,25 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
   bool _busy = false;
   int _stars = 0;
   final _review = TextEditingController();
+
+  /// The review the form was last filled from, so a reload doesn't overwrite what's being typed.
+  String? _filledFrom;
+
+  /// Fills the review form with the viewer's own review of the series, to update it: one review
+  /// per person per series (BUG-121).
+  void _fillMyReview(EventDetail e) {
+    final mine = e.myReview;
+    final key = mine == null ? null : '${mine.eventId}:${mine.rating}:${mine.review}';
+    if (mine == null || key == _filledFrom) return;
+    _filledFrom = key;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        _stars = mine.rating;
+        _review.text = mine.review ?? '';
+      });
+    });
+  }
 
   @override
   void dispose() {
@@ -97,6 +118,15 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
   }
   Future<void> _withdraw(EventDetail e) => _run(() => _repo.withdrawEvent(e.id), 'You have withdrawn');
 
+  /// The same event on another date: the form opens filled from this one (BUG-121).
+  Future<void> _createChild(EventDetail e) async {
+    if (!await _hasAddressProof('host an event')) return;
+    if (!mounted) return;
+    await context.pushPage(MaterialPageRoute(builder: (_) => CreateEventScreen(childOf: e)));
+  }
+
+  void _open(int id) => context.pushPage(MaterialPageRoute(builder: (_) => EventDetailScreen(id: id)));
+
   Future<void> _submitReview() async {
     if (_stars == 0) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Tap a star to rate first')));
@@ -108,10 +138,7 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
       // Profile → My Reviews is cached for the session (BUG-098).
       ref.invalidate(myReviewsProvider);
     }, 'Thanks for your review!');
-    if (mounted) {
-      _review.clear();
-      setState(() => _stars = 0);
-    }
+    // The form stays filled: it now shows the saved review, to update (see _fillMyReview).
   }
 
   @override
@@ -122,35 +149,38 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
         error: (e, _) => _error(),
-        data: (e) => RefreshIndicator(
-          color: AppColors.primary,
-          onRefresh: () => ref.refresh(eventDetailProvider(widget.id).future),
-          child: ListView(
-            padding: EdgeInsets.only(bottom: 32 + MediaQuery.paddingOf(context).bottom),
-            children: [
-              _hero(e),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _infoCard(e),
-                    const SizedBox(height: 14),
-                    if (e.description?.isNotEmpty == true) _aboutCard(e),
-                    if (e.rawMaterials.isNotEmpty) ...[
+        data: (e) {
+          _fillMyReview(e);
+          return RefreshIndicator(
+            color: AppColors.primary,
+            onRefresh: () => ref.refresh(eventDetailProvider(widget.id).future),
+            child: ListView(
+              padding: EdgeInsets.only(bottom: 32 + MediaQuery.paddingOf(context).bottom),
+              children: [
+                _hero(e),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _infoCard(e),
                       const SizedBox(height: 14),
-                      _guidelinesCard(e),
+                      if (e.description?.isNotEmpty == true) _aboutCard(e),
+                      if (e.rawMaterials.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        _guidelinesCard(e),
+                      ],
+                      const SizedBox(height: 14),
+                      _reviewsCard(e),
+                      const SizedBox(height: 14),
+                      _hostCard(e),
                     ],
-                    const SizedBox(height: 14),
-                    _reviewsCard(e),
-                    const SizedBox(height: 14),
-                    _hostCard(e),
-                  ],
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -250,6 +280,38 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
           ),
           const SizedBox(height: 14),
           _metaRow(Icons.calendar_today_outlined, time.isNotEmpty ? '$dateLabel  |  $time' : dateLabel),
+          // The series' other dates that aren't over, to join instead (BUG-121).
+          if (e.otherDates.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.only(left: 23),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text('Also on:', style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+                  for (final d in e.otherDates.take(6))
+                    InkWell(
+                      key: ValueKey('series-date-${d.id}'),
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => _open(d.id),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.primarySurface,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          d.date != null ? DateFormat('EEE, d MMM').format(d.date!) : 'Another date',
+                          style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600, fontSize: 12),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
           if (e.location != null && e.location!.isNotEmpty) ...[
             const SizedBox(height: 8),
             _metaRow(Icons.location_on_outlined, e.location!),
@@ -269,6 +331,25 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
           ],
           const SizedBox(height: 8),
           _metaRow(Icons.person_outline, 'Hosted by: ${e.host.name}'),
+          // Only the host runs their event again (the server decides, BUG-121).
+          if (e.canCreateChild) ...[
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: const ValueKey('create-child-event'),
+                onPressed: _busy ? null : () => _createChild(e),
+                icon: const Icon(Icons.event_repeat, size: 18),
+                label: const Text('Create a child event'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  minimumSize: const Size.fromHeight(42),
+                  side: const BorderSide(color: AppColors.primary),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -394,17 +475,20 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
               ],
             ),
             const SizedBox(height: 4),
-            const Text('Verified Reviews from your area',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+            // Reviews add up across every date of a series (BUG-121).
+            Text(e.isSeries ? 'Reviews from every date of this event' : 'Verified Reviews from your area',
+                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
             const SizedBox(height: 12),
             if (e.reviews.isEmpty)
               const Text('No reviews yet.', style: TextStyle(fontSize: 13, color: AppColors.textMuted))
             else
-              ...e.reviews.take(3).map((r) => _reviewTile(r)),
-            // Only people who joined may review, once it has started — never the host.
+              ...e.reviews.take(3).map((r) => _reviewTile(r, showDate: e.isSeries)),
+            // Only people who joined may review, once it has started — never the host. One review
+            // per person per series, so an earlier one is updated.
             if (e.canReview) ...[
               const Divider(height: 24, color: AppColors.divider),
-              const Text('Submit a Review', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+              Text(e.myReview != null ? 'Update your review' : 'Submit a Review',
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
               const SizedBox(height: 8),
               Row(
                 children: List.generate(5, (i) {
@@ -449,7 +533,7 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                     elevation: 0,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  child: const Text('Submit', style: TextStyle(fontWeight: FontWeight.w600)),
+                  child: Text(e.myReview != null ? 'Update' : 'Submit', style: const TextStyle(fontWeight: FontWeight.w600)),
                 ),
               ),
             ] else if (e.isJoined && !e.hasStarted) ...[
@@ -461,7 +545,8 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
         ),
       );
 
-  Widget _reviewTile(EventReview r) => Padding(
+  /// [showDate]: in a series, which date the reviewer attended.
+  Widget _reviewTile(EventReview r, {bool showDate = false}) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -483,6 +568,9 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                     Text(r.raterTypeLabel,
                         style: const TextStyle(color: AppColors.primary, fontSize: 11, fontWeight: FontWeight.w600)),
                   ]),
+                  if (showDate && r.attendedDate != null)
+                    Text('Attended ${DateFormat('EEE, d MMM').format(r.attendedDate!)}',
+                        style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
                   if (r.review?.isNotEmpty == true) ...[
                     const SizedBox(height: 2),
                     Text(r.review!, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.4)),

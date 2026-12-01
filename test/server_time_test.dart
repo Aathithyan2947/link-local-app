@@ -64,8 +64,9 @@ void main() {
   });
 
   test('every server timestamp goes through parseServerTime', () {
-    // Raw parsing is allowed only for calendar values (event date / start time, date of birth).
-    const allowed = ["j['date']", "j['startTime']", 'dateOfBirth', 'server_time.dart'];
+    // Raw parsing is allowed only for calendar values (event date / start time, the event date a
+    // reviewer attended, date of birth).
+    const allowed = ["j['date']", "j['startTime']", 'attendedDate', 'dateOfBirth', 'server_time.dart'];
     final offenders = <String>[];
     for (final f in Directory(
       'lib',

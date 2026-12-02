@@ -944,6 +944,7 @@ class _WorkshopRow extends StatelessWidget {
                       radius: const BorderRadius.vertical(top: Radius.circular(9)),
                     ),
                     Positioned(top: 8, right: 8, child: RatingBadge(value: w.ratingAvg, compact: true, showNew: w.isNew)),
+                    if (w.isOngoing) const Positioned(top: 8, left: 8, child: OngoingTag()),
                   ],
                 ),
                 Padding(

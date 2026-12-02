@@ -262,7 +262,8 @@ class _NearbySection extends StatelessWidget {
       error: (e, _) => Padding(padding: const EdgeInsets.all(16), child: Text('$e')),
       data: (loaded) {
         // Only events still open to join: not started, not mine, not already joined or asked.
-        final all = loaded.where((e) => !e.hasStarted && !e.isHost && e.myStatus == null).toList();
+        // Open to join until it ends, also while it runs (BUG-126).
+        final all = loaded.where((e) => !e.hasEnded && !e.isHost && e.myStatus == null).toList();
         final shown = expanded ? all : all.take(3).toList();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,

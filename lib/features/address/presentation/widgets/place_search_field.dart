@@ -16,13 +16,14 @@ class PickedPlace {
   final String? googlePlaceId;
 }
 
-/// A location text field with place search: suggestions from Google (restricted to
-/// [cityId]'s service area) as the member types, plus a "Use … as typed" row for spots
-/// Google doesn't know ("Tower B terrace").
+/// A location text field with place search: suggestions from Google as the member types,
+/// plus a "Use … as typed" row for spots Google doesn't know ("Tower B terrace"). An event's
+/// place (Host an Event): anywhere in India, nearest [cityId] first, so "Vasai" is found from
+/// Mumbai (BUG-122), with or without a city.
 ///
 /// [controller] always holds the location text. [onChanged] reports the map position when a
 /// suggestion is picked, and null once the text is typed or edited by hand — so a stale
-/// position never outlives the text it belonged to. Without a [cityId] it is a plain field.
+/// position never outlives the text it belonged to.
 class PlaceSearchField extends ConsumerStatefulWidget {
   const PlaceSearchField({
     super.key,
@@ -78,7 +79,7 @@ class _PlaceSearchFieldState extends ConsumerState<PlaceSearchField> {
     widget.onChanged(null); // hand-edited text no longer matches any picked position
     _debounce?.cancel();
     final term = text.trim();
-    if (widget.cityId == null || term.length < 3) {
+    if (term.length < 3) {
       _seq++;
       setState(() {
         _suggestions = [];
@@ -98,7 +99,8 @@ class _PlaceSearchFieldState extends ConsumerState<PlaceSearchField> {
     try {
       results = await ref
           .read(addressRepositoryProvider)
-          .autocomplete(term, sessionToken: _session ??= newPlaceSessionToken(), cityId: widget.cityId!);
+          .autocomplete(term,
+              sessionToken: _session ??= newPlaceSessionToken(), cityId: widget.cityId, venue: true);
     } catch (_) {
       results = []; // search is a convenience; typing still works
     }
@@ -160,7 +162,7 @@ class _PlaceSearchFieldState extends ConsumerState<PlaceSearchField> {
           decoration: InputDecoration(
             labelText: widget.label,
             errorMaxLines: 2,
-            hintText: widget.cityId == null ? null : 'Search a place, or type it',
+            hintText: 'Search a place, or type it',
             suffixIcon: const Icon(Icons.search, color: AppColors.textMuted),
           ),
         ),

@@ -136,6 +136,9 @@ class EventDetail {
     this.isHost = false,
     this.adminApprovalNeeded = false,
     this.hasStarted = false,
+    this.hasEnded = false,
+    this.startsAt,
+    this.endsAt,
     this.createdAt,
     this.canReview = false,
     this.isChild = false,
@@ -180,6 +183,14 @@ class EventDetail {
   /// The host approves each attendee, so a paid join waits for approval.
   final bool adminApprovalNeeded;
   final bool hasStarted;
+  final bool hasEnded;
+
+  /// Running now: open to join until it ends (BUG-126).
+  bool get isOngoing => hasStarted && !hasEnded;
+
+  /// When it starts and ends (instants, from the server), so an open page refreshes then.
+  final DateTime? startsAt;
+  final DateTime? endsAt;
 
   /// When the event was created; with [hasStarted] decides the "New" badge ([isNewEvent]).
   final DateTime? createdAt;
@@ -250,6 +261,9 @@ class EventDetail {
       isHost: j['isHost'] as bool? ?? false,
       adminApprovalNeeded: j['adminApprovalNeeded'] as bool? ?? false,
       hasStarted: j['hasStarted'] as bool? ?? false,
+      hasEnded: j['hasEnded'] as bool? ?? false,
+      startsAt: parseServerTime(j['startsAt']),
+      endsAt: parseServerTime(j['endsAt']),
       createdAt: parseServerTime(j['createdAt']),
       canReview: j['canReview'] as bool? ?? false,
       myPaymentStatus: mine?['paymentStatus'] as String?,

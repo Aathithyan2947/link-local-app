@@ -56,18 +56,22 @@ class AddressRepository {
   }
 
   /// Google place suggestions for typed text, restricted to [cityId]'s service area.
+  /// [venue]: an event's place instead, anywhere in India, nearest [cityId] first (BUG-122);
+  /// the city may be unknown then.
   /// [sessionToken] groups the keystrokes and the eventual [placeDetails] call
   /// into one billed session.
   Future<List<PlaceSuggestion>> autocomplete(
     String q, {
     required String sessionToken,
-    required int cityId,
+    int? cityId,
+    bool venue = false,
   }) async {
     try {
       final res = await _dio.get('/geo/autocomplete', queryParameters: {
         'q': q,
         'sessionToken': sessionToken,
-        'cityId': cityId,
+        'cityId': ?cityId,
+        if (venue) 'purpose': 'venue',
       });
       return ((res.data['data'] as List?) ?? [])
           .map((e) => PlaceSuggestion.fromJson(e as Map<String, dynamic>))

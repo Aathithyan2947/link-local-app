@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,6 +40,39 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
   /// The review the form was last filled from, so a reload doesn't overwrite what's being typed.
   String? _filledFrom;
 
+  /// Reloads the page when the event starts or ends while it's open (see [_refreshAtNextChange]).
+  Timer? _changeTimer;
+  DateTime? _changeAt;
+
+  @override
+  void initState() {
+    super.initState();
+    // Event pages are kept for the session: show the saved copy at once, but fetch it again, so
+    // a time changed meanwhile, or a start since, shows (BUG-124/125).
+    if (ref.exists(eventDetailProvider(widget.id))) {
+      Future.microtask(() {
+        if (mounted) ref.invalidate(eventDetailProvider(widget.id));
+      });
+    }
+  }
+
+  /// Reloads the page a moment after the event starts or ends while it's open, so Join, Closed
+  /// and the review form change then, not on the next visit (BUG-125).
+  void _refreshAtNextChange(EventDetail e) {
+    final now = DateTime.now();
+    DateTime? next;
+    for (final t in [e.startsAt, e.endsAt]) {
+      if (t != null && t.isAfter(now) && (next == null || t.isBefore(next))) next = t;
+    }
+    if (next == _changeAt) return;
+    _changeTimer?.cancel();
+    _changeAt = next;
+    if (next == null) return;
+    _changeTimer = Timer(next.difference(now) + const Duration(seconds: 2), () {
+      if (mounted) ref.invalidate(eventDetailProvider(widget.id));
+    });
+  }
+
   /// Fills the review form with the viewer's own review of the series, to update it: one review
   /// per person per series (BUG-121).
   void _fillMyReview(EventDetail e) {
@@ -56,6 +91,7 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
 
   @override
   void dispose() {
+    _changeTimer?.cancel();
     _review.dispose();
     super.dispose();
   }
@@ -151,6 +187,7 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
         error: (e, _) => _error(),
         data: (e) {
           _fillMyReview(e);
+          _refreshAtNextChange(e);
           return RefreshIndicator(
             color: AppColors.primary,
             onRefresh: () => ref.refresh(eventDetailProvider(widget.id).future),
@@ -274,6 +311,7 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                   style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700, fontSize: 14),
                 ),
               ),
+              if (e.isOngoing) ...[const SizedBox(width: 8), const OngoingTag()],
               const Spacer(),
               _joinButton(e),
             ],
@@ -315,11 +353,12 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
           if (e.location != null && e.location!.isNotEmpty) ...[
             const SizedBox(height: 8),
             _metaRow(Icons.location_on_outlined, e.location!),
-            // Only for a location picked from place search — typed text has no position.
-            if (e.latitude != null && e.longitude != null)
+            // A place picked from search opens at its position; typed text is searched (BUG-122).
+            if (e.mode == 'offline')
               Padding(
                 padding: const EdgeInsets.only(left: 23),
                 child: GestureDetector(
+                  key: const ValueKey('open-in-maps'),
                   onTap: () => _openInMaps(e),
                   child: const Padding(
                     padding: EdgeInsets.symmetric(vertical: 4),
@@ -374,12 +413,11 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
     if (e.needsPayment) {
       return _filledBtn('Pay ₹${(e.price ?? 0).toStringAsFixed(0)}', () => _pay(e));
     }
-    // Once it has started the event is closed: attendees stay Joined (no withdrawing),
-    // everyone else sees Closed. The backend enforces both.
-    if (e.hasStarted) {
-      return e.isJoined ? const JoinedBadge() : _statusChip('Closed', AppColors.textMuted);
-    }
     if (e.myStatus == 'pending_approval') return _statusChip('Pending', AppColors.warning);
+    // Once it has started, attendees stay Joined (no withdrawing). It's open to join until it
+    // ends, also while it runs (BUG-126), then Closed. The backend enforces all three.
+    if (e.isJoined && e.hasStarted) return const JoinedBadge();
+    if (!e.isJoined && e.hasEnded) return _statusChip('Closed', AppColors.textMuted);
     if (e.isJoined) {
       return OutlinedButton.icon(
         onPressed: () => _withdraw(e),
@@ -409,11 +447,13 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
       );
 
   /// Google Maps' cross-platform URL: opens the Maps app when installed, else the browser.
+  /// A picked place opens at its position; a typed location is searched by its text.
   Future<void> _openInMaps(EventDetail e) async {
+    final picked = e.latitude != null && e.longitude != null;
     final uri = Uri.https('www.google.com', '/maps/search/', {
       'api': '1',
-      'query': '${e.latitude},${e.longitude}',
-      if (e.googlePlaceId != null) 'query_place_id': e.googlePlaceId!,
+      'query': picked ? '${e.latitude},${e.longitude}' : e.location!,
+      if (picked && e.googlePlaceId != null) 'query_place_id': e.googlePlaceId!,
     });
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open Maps')));

@@ -27,6 +27,16 @@ String _waNumber(String phone) {
 class ReferralsScreen extends ConsumerWidget {
   const ReferralsScreen({super.key});
 
+  /// Copying the code counts as an invite shared (BUG-127; once a day, the server decides).
+  Future<void> _recordCopy(WidgetRef ref) async {
+    try {
+      await ref.read(referralsRepositoryProvider).sendInvite(channel: 'copy');
+      ref.invalidate(referralsProvider);
+    } catch (_) {
+      // The code is copied either way: the count is bookkeeping.
+    }
+  }
+
   Future<void> _openInviteSheet(BuildContext context, WidgetRef ref, String code) async {
     await showModalBottomSheet<void>(
       context: context,
@@ -136,6 +146,7 @@ class ReferralsScreen extends ConsumerWidget {
                             onPressed: () {
                               Clipboard.setData(ClipboardData(text: s.inviteCode));
                               ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invite code copied')));
+                              _recordCopy(ref);
                             },
                             icon: const Icon(Icons.copy_outlined, color: Colors.white, size: 18),
                             label: const Text('Copy', style: TextStyle(color: Colors.white)),

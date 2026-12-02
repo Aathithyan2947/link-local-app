@@ -33,9 +33,12 @@ class _Launcher extends UrlLauncherPlatform with MockPlatformInterfaceMixin {
 
 class _Referrals implements ReferralsRepository {
   final invites = <({String? name, String? phone})>[];
+  final channels = <String?>[];
   @override
-  Future<void> sendInvite({String? name, String? phone, String? channel}) async =>
-      invites.add((name: name, phone: phone));
+  Future<void> sendInvite({String? name, String? phone, String? channel}) async {
+    invites.add((name: name, phone: phone));
+    channels.add(channel);
+  }
   @override
   dynamic noSuchMethod(Invocation i) => throw UnimplementedError('${i.memberName}');
 }
@@ -212,5 +215,14 @@ void main() {
       ]);
       expect(find.text('Registered'), findsNWidgets(2), reason: 'the tile chip and the stat label');
     });
+  });
+
+  testWidgets('BUG-127: copying the code counts as an invite shared', (tester) async {
+    final (repo, _) = await _open(tester);
+    await tester.tap(find.text('Copy'));
+    await tester.pumpAndSettle();
+    expect(find.text('Invite code copied'), findsOneWidget);
+    expect(repo.channels, ['copy']);
+    expect(repo.invites.single.phone, isNull);
   });
 }

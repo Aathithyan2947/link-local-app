@@ -42,6 +42,18 @@ class _GroupProfileScreenState extends ConsumerState<GroupProfileScreen> {
 
   DiscoveryRepository get _repo => ref.read(discoveryRepositoryProvider);
 
+  @override
+  void initState() {
+    super.initState();
+    // Group pages are kept for the session, like event pages: show the saved copy at once, but
+    // fetch it again so changes made elsewhere show (as BUG-124 for events).
+    if (ref.exists(groupDetailProvider(widget.id))) {
+      Future.microtask(() {
+        if (mounted) ref.invalidate(groupDetailProvider(widget.id));
+      });
+    }
+  }
+
   /// [membership]: the action changed whether the member is in the group (join / leave), so
   /// My Groups, the group lists and profiles reload too.
   /// [ensureAddressProof] with the buttons disabled while the status loads, so a double tap

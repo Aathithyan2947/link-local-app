@@ -93,10 +93,12 @@ void main() {
     expect(find.descendant(of: _card('Joined over'), matching: find.text('Closed')), findsOneWidget);
     expect(find.text('Completed'), findsNothing, reason: 'the old label for a merely started event');
 
-    // Events near you: open to join only — not started, not mine, not already joined.
+    // Events near you: open to join only — not over (a running one is still open, BUG-126),
+    // not mine, not already joined.
     expect(server.askedUpcoming, isTrue, reason: 'asks for upcoming events, not oldest-first history');
     expect(find.text('Open nearby'), findsOneWidget);
-    expect(find.text('Already started nearby'), findsNothing);
+    expect(find.descendant(of: _card('Already started nearby'), matching: find.text('Join')), findsOneWidget);
+    expect(find.descendant(of: _card('Already started nearby'), matching: find.text('Ongoing')), findsOneWidget);
     expect(find.text('Hosted upcoming'), findsOneWidget, reason: 'listed under Hosted only');
     expect(find.text('Joined upcoming'), findsOneWidget, reason: 'listed under Joined only');
   });

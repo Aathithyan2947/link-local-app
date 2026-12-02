@@ -82,6 +82,19 @@ class EventActionBadge extends StatelessWidget {
       };
 }
 
+/// "Ongoing": the event is running now and still open to join (BUG-126).
+class OngoingTag extends StatelessWidget {
+  const OngoingTag({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(color: AppColors.primarySurface, borderRadius: BorderRadius.circular(6)),
+        child: const Text('Ongoing',
+            style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600, fontSize: 11)),
+      );
+}
+
 class _StatusBadge extends StatelessWidget {
   const _StatusBadge(this.label, this.color);
   final String label;
@@ -233,6 +246,8 @@ class EventCard extends StatelessWidget {
                                   style: const TextStyle(
                                       fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.ink)),
                             ),
+                            // My Events' own chips already say Ongoing.
+                            if (event.isOngoing && trailing == null) ...[const SizedBox(width: 6), const OngoingTag()],
                             const SizedBox(width: 6),
                             RatingBadge(value: event.ratingAvg, compact: true, showNew: event.isNew),
                           ],

@@ -202,7 +202,7 @@ class WorkshopItem {
   /// Shows the "New" badge — see [isNewEvent].
   bool get isNew => isNewEvent(createdAt: createdAt, hasStarted: hasStarted);
 
-  /// Whether the event has started — closed for joining. Falls back to the device clock
+  /// Whether the event has started (no withdrawing then). Falls back to the device clock
   /// only for a response that predates the backend field.
   bool get hasStarted {
     final fromServer = serverHasStarted;
@@ -229,15 +229,15 @@ class WorkshopItem {
     return !end.isAfter(DateTime.now());
   }
 
-  /// Started but not over yet.
+  /// Started but not over yet: still open to join (BUG-126).
   bool get isOngoing => hasStarted && !hasEnded;
 
-  /// What a card's action shows, most specific first.
+  /// What a card's action shows, most specific first. Open to join until it ends.
   EventAction get action {
     if (isHost) return EventAction.hosting;
     if (myStatus == 'joined') return EventAction.joined;
     if (myStatus == 'pending_approval') return EventAction.pending;
-    if (hasStarted) return EventAction.closed;
+    if (hasEnded) return EventAction.closed;
     return EventAction.join;
   }
 

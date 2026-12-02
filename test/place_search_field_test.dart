@@ -9,10 +9,15 @@ import 'package:link_local/features/address/presentation/widgets/place_search_fi
 
 class _FakeAddressRepo implements AddressRepository {
   int? cityAsked;
+  bool? venueAsked;
+  int searches = 0;
 
   @override
-  Future<List<PlaceSuggestion>> autocomplete(String q, {required String sessionToken, required int cityId}) async {
+  Future<List<PlaceSuggestion>> autocomplete(String q,
+      {required String sessionToken, int? cityId, bool venue = false}) async {
+    searches++;
     cityAsked = cityId;
+    venueAsked = venue;
     return const [PlaceSuggestion(placeId: 'P1', primaryText: 'Hiranandani Meadows', secondaryText: 'Thane')];
   }
 
@@ -29,7 +34,7 @@ void main() {
   late TextEditingController ctrl;
   late List<PickedPlace?> reported;
 
-  Future<void> pump(WidgetTester tester) async {
+  Future<void> pump(WidgetTester tester, {int? cityId = 1}) async {
     repo = _FakeAddressRepo();
     ctrl = TextEditingController();
     reported = [];
@@ -37,7 +42,7 @@ void main() {
       overrides: [addressRepositoryProvider.overrideWithValue(repo), dioProvider.overrideWithValue(Dio())],
       child: MaterialApp(
         home: Scaffold(
-          body: ListView(children: [PlaceSearchField(controller: ctrl, cityId: 1, onChanged: reported.add)]),
+          body: ListView(children: [PlaceSearchField(controller: ctrl, cityId: cityId, onChanged: reported.add)]),
         ),
       ),
     ));
@@ -49,6 +54,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(repo.cityAsked, 1);
+    expect(repo.venueAsked, isTrue, reason: "an event's place, not fenced to the city (BUG-122)");
     expect(find.text('Use "Hiran" as typed'), findsOneWidget);
 
     await tester.tap(find.text('Hiranandani Meadows'));
@@ -81,5 +87,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(ctrl.text, 'Clubhouse hall');
     expect(reported.last, isNull);
+  });
+
+  testWidgets('BUG-122: searches even before the host\'s city is known', (tester) async {
+    await pump(tester, cityId: null);
+    await tester.enterText(find.byType(TextFormField), 'Vasai');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(repo.searches, 1);
+    expect(repo.cityAsked, isNull);
+    expect(find.text('Hiranandani Meadows'), findsOneWidget);
   });
 }

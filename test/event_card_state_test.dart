@@ -16,7 +16,15 @@ void main() {
     test('awaiting approval → Pending', () {
       expect(_event({'myStatus': 'pending_approval', 'hasStarted': false}).action, EventAction.pending);
     });
-    test('started, not joined → Closed', () => expect(_event({'hasStarted': true}).action, EventAction.closed));
+    // Open to join until it ends, also while it runs (BUG-126).
+    test('running, not joined → Join', () {
+      final e = _event({'hasStarted': true, 'hasEnded': false});
+      expect(e.action, EventAction.join);
+      expect(e.isOngoing, isTrue);
+    });
+    test('over, not joined → Closed', () {
+      expect(_event({'hasStarted': true, 'hasEnded': true}).action, EventAction.closed);
+    });
     test('own event → Hosting, whatever else', () {
       expect(_event({'isHost': true, 'hasStarted': true}).action, EventAction.hosting);
     });
@@ -38,7 +46,7 @@ void main() {
       'Join': _event({'hasStarted': false}),
       'Joined': _event({'myStatus': 'joined', 'hasStarted': false}),
       'Pending': _event({'myStatus': 'pending_approval', 'hasStarted': false}),
-      'Closed': _event({'hasStarted': true}),
+      'Closed': _event({'hasStarted': true, 'hasEnded': true}),
       'Hosting': _event({'isHost': true}),
     };
     for (final entry in cases.entries) {
@@ -49,7 +57,7 @@ void main() {
 
   testWidgets('only Join is tappable', (tester) async {
     var taps = 0;
-    await pumpBadge(tester, _event({'hasStarted': true}), onJoin: () => taps++);
+    await pumpBadge(tester, _event({'hasStarted': true, 'hasEnded': true}), onJoin: () => taps++);
     await tester.tap(find.text('Closed'));
     expect(taps, 0, reason: 'a closed event must not be joinable');
 
@@ -67,5 +75,17 @@ void main() {
             body: ListView(children: [EventCard(event: _event({'myStatus': 'joined', 'hasStarted': false}), onJoin: () {})]))));
     expect(find.text('Joined'), findsOneWidget);
     expect(find.text('Join'), findsNothing);
+  });
+
+  testWidgets('BUG-126: a running event\'s card offers Join with an Ongoing tag', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: ListView(children: [
+      EventCard(event: _event({'hasStarted': true, 'hasEnded': false}), onJoin: () => taps++),
+    ]))));
+    expect(find.text('Ongoing'), findsOneWidget);
+    await tester.tap(find.text('Join'));
+    expect(taps, 1);
   });
 }

@@ -5,10 +5,11 @@ import '../../../core/theme/app_colors.dart';
 import '../data/payment_charge.dart';
 import 'payment_failed_screen.dart';
 import 'payment_success_screen.dart';
-import 'payment_upi_screen.dart';
+import 'payment_notice_screen.dart';
 import '../../../core/navigation/push_guard.dart';
 
-/// Payment method selection — the "Payment - 1" frame. MOCK gateway: no real charge.
+/// Payment method selection — the "Payment - 1" frame. Next opens Razorpay checkout on the
+/// chosen method (servers in mock mode take no money and say yes at once).
 class PaymentMethodScreen extends ConsumerStatefulWidget {
   const PaymentMethodScreen({super.key, required this.charge, required this.total});
   final PaymentCharge charge;
@@ -28,37 +29,36 @@ class _PaymentMethodScreenState extends ConsumerState<PaymentMethodScreen> {
     ('net_banking', 'Net Banking', 'All major banks supported', Icons.account_balance_outlined),
   ];
 
-  /// Pops `true` once a payment completes, whichever path was taken — the caller (cart review,
-  /// the SP profile's pay-a-booking action, a paid group or event) uses that to know the
-  /// charge went through.
+  /// Pops `true` once a payment completes, `false` when it can't, and `null` when the bank
+  /// hasn't confirmed yet — the caller (cart review, the SP profile's pay-a-booking action, a paid
+  /// group or event) uses that to know the charge went through.
   Future<void> _next() async {
-    if (_method == 'upi') {
-      final paid = await context.pushPage<bool>(
-        MaterialPageRoute(builder: (_) => PaymentUpiScreen(charge: widget.charge, total: widget.total)),
-      );
-      if (mounted && paid == true) Navigator.of(context).pop(true);
-      return;
-    }
-    // Card / net-banking → mock charge directly.
     setState(() => _paying = true);
-    try {
-      await widget.charge(ref, _method, null);
-      if (!mounted) return;
-      final done = await context.pushPage<bool>(
-        MaterialPageRoute(builder: (_) => PaymentSuccessScreen(amount: widget.total)),
-      );
-      if (mounted) Navigator.of(context).pop(done ?? true);
-    } catch (_) {
-      if (!mounted) return;
-      final retried = await context.pushPage<bool>(
-        MaterialPageRoute(
-          builder: (_) =>
-              PaymentFailedScreen(charge: widget.charge, amount: widget.total, paymentMethod: _method),
-        ),
-      );
-      if (mounted && retried == true) Navigator.of(context).pop(true);
-    } finally {
-      if (mounted) setState(() => _paying = false);
+    final result = await runPayment(ref, widget.charge, method: _method);
+    if (!mounted) return;
+    setState(() => _paying = false);
+    final amount = result.amount ?? widget.total;
+    switch (result.outcome) {
+      case PaymentOutcome.paid:
+        final done = await context.pushPage<bool>(
+          MaterialPageRoute(builder: (_) => PaymentSuccessScreen(amount: amount)),
+        );
+        if (mounted) Navigator.of(context).pop(done ?? true);
+      case PaymentOutcome.cancelled:
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Payment cancelled')));
+      case PaymentOutcome.failed:
+        final retried = await context.pushPage<bool>(
+          MaterialPageRoute(
+            builder: (_) => PaymentFailedScreen(
+                charge: widget.charge, amount: amount, paymentMethod: _method, reason: result.message),
+          ),
+        );
+        if (mounted && retried == true) Navigator.of(context).pop(true);
+      case PaymentOutcome.refunded || PaymentOutcome.pending:
+        await context.pushPage<void>(
+          MaterialPageRoute(builder: (_) => PaymentNoticeScreen(result: result, amount: amount)),
+        );
+        if (mounted) Navigator.of(context).pop(result.outcome == PaymentOutcome.refunded ? false : null);
     }
   }
 

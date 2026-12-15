@@ -15,7 +15,7 @@ void main() {
   const paymentScreens = [
     'lib/features/payments/presentation/payment_success_screen.dart',
     'lib/features/payments/presentation/payment_failed_screen.dart',
-    'lib/features/payments/presentation/payment_upi_screen.dart',
+    'lib/features/payments/presentation/payment_notice_screen.dart',
     'lib/features/payments/presentation/payment_method_screen.dart',
   ];
 
@@ -41,7 +41,7 @@ void main() {
   });
 
   test('the intermediate screens forward the result upward', () {
-    for (final path in [paymentScreens[2], paymentScreens[3]]) {
+    for (final path in [paymentScreens[1], paymentScreens[3]]) {
       final source = File(path).readAsStringSync();
       // pushPage is the double-tap-safe push (lib/core/navigation/push_guard.dart).
       expect(RegExp(r'push(Page)?<bool>').hasMatch(source), isTrue,

@@ -17,6 +17,7 @@ import '../../../discovery/presentation/service_provider_detail_screen.dart';
 import '../../../orders/data/transaction_counts.dart';
 import '../../../orders/presentation/orders_hub_screen.dart';
 import '../../../orders/presentation/payments_screen.dart';
+import '../../../payouts/presentation/payouts_screen.dart';
 import '../../../profile/data/profile_models.dart';
 import '../../../profile/data/profile_repository.dart';
 import '../../../profile/presentation/blocked_users_screen.dart';
@@ -148,6 +149,9 @@ class ProfileTab extends ConsumerWidget {
               _MenuItem(Icons.credit_card_outlined, 'Payments',
                   () => context.pushPage(MaterialPageRoute(builder: (_) => const PaymentsScreen())),
                   count: ref.watch(paymentsCountProvider)),
+              // Where the member's share of orders, bookings, paid events and groups is paid out.
+              _MenuItem(Icons.account_balance_outlined, 'Payouts',
+                  () => context.pushPage(MaterialPageRoute(builder: (_) => const PayoutsScreen()))),
               _MenuItem(Icons.receipt_long_outlined, 'Order History',
                   () => context.pushPage(MaterialPageRoute(builder: (_) => const OrdersHubScreen())),
                   count: ref.watch(ordersCountProvider)),

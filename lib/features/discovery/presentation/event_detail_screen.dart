@@ -146,7 +146,8 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
     if (!mounted) return;
     if (paid == true) {
       await _run(() async {}, e.adminApprovalNeeded ? 'Paid — waiting for approval' : 'You have joined!');
-    } else {
+    } else if (paid == false) {
+      // null: backed out, or still processing (the payment screens said so already).
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Payment not completed — you haven't joined")),
       );

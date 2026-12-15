@@ -48,8 +48,11 @@ import 'package:link_local/features/home/presentation/home_shell.dart';
 import 'package:link_local/main.dart' as app;
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// The only backend these tests may talk to.
-const testApiBase = 'http://localhost:4001/api/v1';
+/// The only backend these tests may talk to: the isolated test backend on :4001, or (with
+/// --dart-define=IT_API_BASE=…) one of the payment test backends on :4002 (fake Razorpay) and
+/// :4003 (Razorpay test mode), which run on the same local test database.
+const testApiBase = String.fromEnvironment('IT_API_BASE', defaultValue: 'http://localhost:4001/api/v1');
+const _testBackends = {'http://localhost:4001/api/v1', 'http://localhost:4002/api/v1', 'http://localhost:4003/api/v1'};
 const defaultPassword = 'Test@12345';
 
 IntegrationTestWidgetsFlutterBinding initIntegrationTest() {
@@ -61,7 +64,7 @@ IntegrationTestWidgetsFlutterBinding initIntegrationTest() {
 /// Refuses to run against anything but the isolated test backend: without the dart-define the
 /// app would talk to port 4000, the production database.
 void ensureTestBackend() {
-  if (AppConfig.apiBaseUrl != testApiBase) {
+  if (!_testBackends.contains(testApiBase) || AppConfig.apiBaseUrl != testApiBase) {
     throw StateError('Integration tests must run against $testApiBase, but the app points at '
         '${AppConfig.apiBaseUrl}. Pass --dart-define=API_BASE_URL=$testApiBase');
   }

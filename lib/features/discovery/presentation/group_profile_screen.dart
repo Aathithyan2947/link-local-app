@@ -112,7 +112,8 @@ class _GroupProfileScreenState extends ConsumerState<GroupProfileScreen> {
         g.adminApprovalNeeded ? 'Paid — waiting for approval' : 'You have joined!',
         membership: true,
       );
-    } else {
+    } else if (paid == false) {
+      // null: backed out, or still processing (the payment screens said so already).
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Payment not completed — you haven't joined")),
       );

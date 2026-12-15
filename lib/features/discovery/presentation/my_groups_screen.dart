@@ -95,7 +95,8 @@ class _MyGroupsScreenState extends ConsumerState<MyGroupsScreen> {
     if (!mounted) return;
     if (paid == true) {
       _joined(g, pending: g.needsApproval, paid: true);
-    } else {
+    } else if (paid == false) {
+      // null: backed out, or still processing (the payment screens said so already).
       _toast("Payment not completed — you haven't joined");
     }
   }

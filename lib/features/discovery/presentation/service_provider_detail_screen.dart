@@ -29,6 +29,8 @@ import '../../orders/data/cart.dart';
 import '../../orders/data/order_models.dart';
 import '../../orders/data/orders_repository.dart';
 import '../../orders/presentation/cart_review_screen.dart';
+import '../../orders/presentation/my_orders_screen.dart';
+import '../../orders/presentation/order_tracking_screen.dart';
 import '../../payments/presentation/payment_method_screen.dart';
 import '../../payments/data/payment_charge.dart';
 import '../../profile/data/profile_repository.dart';
@@ -91,6 +93,7 @@ class _ServiceProviderDetailScreenState extends ConsumerState<ServiceProviderDet
     if (lastPopWasMenuOrDialog()) return;
     ref.invalidate(serviceProviderDetailProvider(widget.id));
     ref.invalidate(customFieldsProvider);
+    ref.invalidate(myOrdersProvider); // an order placed or paid meanwhile shows in Order History
   }
 
   @override
@@ -126,7 +129,10 @@ class _ServiceProviderDetailScreenState extends ConsumerState<ServiceProviderDet
             children: [
               RefreshIndicator(
                 color: AppColors.primary,
-                onRefresh: () => ref.refresh(serviceProviderDetailProvider(widget.id).future),
+                onRefresh: () {
+                  ref.invalidate(myOrdersProvider);
+                  return ref.refresh(serviceProviderDetailProvider(widget.id).future);
+                },
                 child: ListView(
                   padding: const EdgeInsets.only(bottom: 90),
                   children: isOwner
@@ -209,7 +215,8 @@ List<Widget> _residentOwnerSections(ServiceProviderDetail sp) {
 
 /// Resident order (matches Figma): Header w/ rating → "Contact here:" row (+ three-dot) →
 /// About/Education/Profession → Availability & Travel (+ leftover category fields) →
-/// Charges/Menu → Work Gallery → Verified Review + Submit → Event(s) → Posts → Groups.
+/// Charges/Menu → Order History → Work Gallery → Verified Review + Submit → Event(s) → Posts →
+/// Groups.
 /// No Contact-info block, no Payment & Fee band.
 List<Widget> _residentSections(ServiceProviderDetail sp) {
   return [
@@ -218,11 +225,14 @@ List<Widget> _residentSections(ServiceProviderDetail sp) {
     _Band(color: AppColors.surface, child: _AboutBlock(sp: sp, isOwner: false)),
     if (sp.hasMenu && sp.products.isNotEmpty)
       _MenuBlock(products: sp.products, spId: sp.id, isOwner: false),
+    // Figma puts Order History under the Item List (BUG-013); a service provider's under Charges.
+    if (sp.hasMenu && sp.isServiceProvider) _OrderHistoryBlock(sp: sp),
     if (_hasAvailabilityContent(sp))
       _Band(child: _AvailabilityBlock(sp: sp)),
     if (!_DeliveryDetails.fromFields(sp).isEmpty)
       _Band(color: AppColors.surface, child: _DeliveryBlock(sp: sp, isOwner: false)),
     if (!sp.hasMenu && sp.rates.isNotEmpty) _Band(child: _ChargesBlock(rates: sp.rates)),
+    if (!sp.hasMenu && sp.isServiceProvider) _OrderHistoryBlock(sp: sp),
     _GalleryBlock(sp: sp, isOwner: false),
     _Band(color: AppColors.surface, child: _ReviewsBlock(sp: sp)),
     _SubmitReview(id: sp.id),
@@ -1713,6 +1723,146 @@ class _MenuBlock extends ConsumerWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+// ── Order History (BUG-013) ──────────────────────────────────
+/// The member's own orders with this provider, as in Figma's "Service Provider (Order
+/// History)": newest first, three here and the rest behind "Show All". Profile → Order
+/// History still lists every provider's.
+class _OrderHistoryBlock extends ConsumerWidget {
+  const _OrderHistoryBlock({required this.sp});
+  final ServiceProviderDetail sp;
+
+  static const _preview = 3;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Nothing until the list has loaded: an empty state then would claim there are no orders.
+    final all = ref.watch(myOrdersProvider).value;
+    if (all == null) return const SizedBox.shrink();
+    final mine = ordersWithProvider(all, sp.id);
+    return _Band(
+      color: AppColors.surface,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SectionTitle(
+            'Order History',
+            trailing: mine.length <= _preview
+                ? null
+                : InkWell(
+                    onTap: () => context.pushPage(MaterialPageRoute(
+                      builder: (_) => MyOrdersScreen(spProfileId: sp.id, title: 'Orders with ${sp.name}'),
+                    )),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('Show All', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600, fontSize: 13)),
+                        Icon(Icons.chevron_right, size: 18, color: AppColors.primary),
+                      ],
+                    ),
+                  ),
+          ),
+          if (mine.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: Center(
+                child: Text(
+                  'You have no Order history with this ${sp.hasMenu ? 'Seller' : 'provider'}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 15, color: AppColors.textMuted),
+                ),
+              ),
+            )
+          else
+            for (final (i, o) in mine.take(_preview).indexed) ...[
+              if (i > 0) const SizedBox(height: 10),
+              _OrderHistoryRow(order: o),
+            ],
+        ],
+      ),
+    );
+  }
+}
+
+/// One past order: number, status, date, what was ordered and the total. Opens Order Tracking.
+class _OrderHistoryRow extends StatelessWidget {
+  const _OrderHistoryRow({required this.order});
+  final OrderModel order;
+
+  /// When, then what: "1 Dec 2026 · Chocolate Cake x2, +1 more".
+  String get _summary {
+    final String what;
+    if (order.isBooking) {
+      final slot = order.slot;
+      what = [order.rateTypeLabel ?? 'Session', if (slot != null) slot.date].join(' · ');
+    } else if (order.items.isEmpty) {
+      what = 'Payment';
+    } else {
+      final first = '${order.items.first.productName} x${order.items.first.quantity.toStringAsFixed(0)}';
+      what = order.items.length == 1 ? first : '$first, +${order.items.length - 1} more';
+    }
+    final placed = order.placedAt;
+    return placed == null ? what : '${DateFormat('d MMM y').format(placed)} · $what';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colour = OrderCard.statusColor(order.status);
+    return Material(
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => context.pushPage(MaterialPageRoute(builder: (_) => OrderTrackingScreen(orderId: order.id))),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('Order #${order.id}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700, fontSize: 14.5)),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: colour.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(order.statusLabel,
+                        style: TextStyle(color: colour, fontWeight: FontWeight.w600, fontSize: 12)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(_summary,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13.5, color: AppColors.textPrimary)),
+                  ),
+                  const SizedBox(width: 8),
+                  Text('₹${order.totalAmount.toStringAsFixed(0)}',
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

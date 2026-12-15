@@ -24,27 +24,110 @@ String _waNumber(String phone) {
   return digits.length == 10 ? '91$digits' : digits;
 }
 
+/// What the invite sheet asked for: WhatsApp to [phone], or the phone's share sheet (no phone).
+class _InviteRequest {
+  const _InviteRequest({this.name, this.phone});
+  final String? name;
+  final String? phone;
+}
+
+/// An invite counts as shared only once it has gone out (BUG-050): the share sheet says when
+/// it was shared, and WhatsApp can't, so the member is asked on the way back. Copying the code
+/// isn't sharing it; a friend who joins with a copied code still shows up when they sign up.
 class ReferralsScreen extends ConsumerWidget {
   const ReferralsScreen({super.key});
 
-  /// Copying the code counts as an invite shared (BUG-127; once a day, the server decides).
-  Future<void> _recordCopy(WidgetRef ref) async {
-    try {
-      await ref.read(referralsRepositoryProvider).sendInvite(channel: 'copy');
-      ref.invalidate(referralsProvider);
-    } catch (_) {
-      // The code is copied either way: the count is bookkeeping.
-    }
-  }
-
   Future<void> _openInviteSheet(BuildContext context, WidgetRef ref, String code) async {
-    await showModalBottomSheet<void>(
+    final request = await showModalBottomSheet<_InviteRequest>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _InviteSheet(code: code),
+      builder: (_) => const _InviteSheet(),
     );
+    if (request == null || !context.mounted) return;
+    final phone = request.phone;
+    if (phone != null) {
+      await _inviteOnWhatsApp(context, ref, code, request.name, phone);
+    } else {
+      await _shareAnotherWay(context, ref, code);
+    }
   }
+
+  Future<void> _inviteOnWhatsApp(BuildContext context, WidgetRef ref, String code, String? name, String phone) async {
+    // Today's limit is checked before WhatsApp opens, so nobody sends one that can't count.
+    // Inviting a number again doesn't use the limit (the server's rule).
+    final s = ref.read(referralsProvider).value;
+    if (s != null && s.dailyLimit > 0 && s.dailySent >= s.dailyLimit && !s.referred.any((p) => p.phone == phone)) {
+      _say(context, "You've reached today's referral limit of ${s.dailyLimit}.");
+      return;
+    }
+    final text = Uri.encodeComponent(_inviteMessage(code));
+    bool opened;
+    try {
+      opened = await launchUrl(Uri.parse('https://wa.me/${_waNumber(phone)}?text=$text'),
+          mode: LaunchMode.externalApplication);
+    } catch (_) {
+      opened = false;
+    }
+    if (!context.mounted) return;
+    if (!opened) {
+      _say(context, "Couldn't open WhatsApp");
+      return;
+    }
+    // Shown now, so it's waiting when the member comes back from WhatsApp.
+    if (await _askIfSent(context, name) != true || !context.mounted) return;
+    await _record(context, ref, name: name, phone: phone, channel: 'whatsapp');
+  }
+
+  Future<void> _shareAnotherWay(BuildContext context, WidgetRef ref, String code) async {
+    ShareResultStatus status;
+    try {
+      status = (await SharePlus.instance.share(ShareParams(text: _inviteMessage(code)))).status;
+    } catch (_) {
+      return;
+    }
+    if (!context.mounted) return;
+    // Closed without sharing: nothing to count. Where the phone can't tell, the member is asked.
+    final shared = switch (status) {
+      ShareResultStatus.success => true,
+      ShareResultStatus.dismissed => false,
+      ShareResultStatus.unavailable => await _askIfSent(context, null) == true,
+    };
+    if (!shared || !context.mounted) return;
+    await _record(context, ref, channel: 'other');
+  }
+
+  /// "Did you send it?" — true only for Sent.
+  Future<bool?> _askIfSent(BuildContext context, String? name) => showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Did you send the invite?'),
+          content: Text(name == null
+              ? 'It counts as shared once your message has gone.'
+              : 'It counts as shared once your WhatsApp message to $name has gone.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Not sent')),
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Sent')),
+          ],
+        ),
+      );
+
+  Future<void> _record(BuildContext context, WidgetRef ref, {String? name, String? phone, required String channel}) async {
+    try {
+      await ref.read(referralsRepositoryProvider).sendInvite(name: name, phone: phone, channel: channel);
+      ref.invalidate(referralsProvider);
+      if (context.mounted) _say(context, 'Invite shared');
+    } on DioException catch (e) {
+      // The server's own reason (e.g. today's limit, or a field it rejected).
+      final err = ApiException.fromDio(e);
+      if (context.mounted) _say(context, err.statusCode == 400 ? err.message : "Couldn't record the invite");
+    } catch (_) {
+      if (context.mounted) _say(context, "Couldn't record the invite");
+    }
+  }
+
+  void _say(BuildContext context, String message) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -67,7 +150,7 @@ class ReferralsScreen extends ConsumerWidget {
             children: [
               Row(
                 children: [
-                  // Shared, not "sent": whether a message went out can't be known (BUG-050).
+                  // Counted once an invite has gone out, not when Share is tapped (BUG-050).
                   Expanded(child: _StatTile(label: 'Invites shared', value: '${s.invitedCount}')),
                   const SizedBox(width: 10),
                   Expanded(child: _StatTile(label: 'Registered', value: '${s.registeredCount}')),
@@ -146,7 +229,6 @@ class ReferralsScreen extends ConsumerWidget {
                             onPressed: () {
                               Clipboard.setData(ClipboardData(text: s.inviteCode));
                               ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invite code copied')));
-                              _recordCopy(ref);
                             },
                             icon: const Icon(Icons.copy_outlined, color: Colors.white, size: 18),
                             label: const Text('Copy', style: TextStyle(color: Colors.white)),
@@ -253,19 +335,17 @@ class _ReferredTile extends StatelessWidget {
   }
 }
 
-class _InviteSheet extends ConsumerStatefulWidget {
-  const _InviteSheet({required this.code});
-  final String code;
+class _InviteSheet extends StatefulWidget {
+  const _InviteSheet();
 
   @override
-  ConsumerState<_InviteSheet> createState() => _InviteSheetState();
+  State<_InviteSheet> createState() => _InviteSheetState();
 }
 
-class _InviteSheetState extends ConsumerState<_InviteSheet> {
+class _InviteSheetState extends State<_InviteSheet> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _phoneFocus = FocusNode();
-  bool _sending = false;
 
   /// The number's error waits until it's had a fair chance: 10 digits typed, or the field left.
   bool _phoneTouched = false;
@@ -290,50 +370,16 @@ class _InviteSheetState extends ConsumerState<_InviteSheet> {
   String? get _phoneError => inviteMobileError(_phoneController.text);
   bool get _valid => _nameError == null && _phoneError == null;
 
-  Future<void> _sendViaWhatsApp() async {
+  void _sendViaWhatsApp() {
     if (!_valid) return;
-    final phone = normalizeIndianMobile(_phoneController.text);
-    setState(() => _sending = true);
-    try {
-      await ref.read(referralsRepositoryProvider).sendInvite(
-            name: _nameController.text.trim().isEmpty ? null : _nameController.text.trim(),
-            phone: phone,
-            channel: 'whatsapp',
-          );
-      ref.invalidate(referralsProvider);
-      final text = Uri.encodeComponent(_inviteMessage(widget.code));
-      await launchUrl(Uri.parse('https://wa.me/${_waNumber(phone)}?text=$text'), mode: LaunchMode.externalApplication);
-      if (mounted) Navigator.of(context).pop();
-    } on DioException catch (e) {
-      // The server's own reason (e.g. today's limit, or a field it rejected).
-      final err = ApiException.fromDio(e);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(err.statusCode == 400 ? err.message : "Couldn't send invite")),
-        );
-      }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Couldn't send invite")));
-      }
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
+    final name = _nameController.text.trim();
+    Navigator.of(context).pop(_InviteRequest(
+      name: name.isEmpty ? null : name,
+      phone: normalizeIndianMobile(_phoneController.text),
+    ));
   }
 
-  /// Counted as an invite shared too (BUG-050), though it has no number to follow up.
-  Future<void> _shareGenerically() async {
-    // The sheet closes first, and its ref with it.
-    final container = ProviderScope.containerOf(context, listen: false);
-    Navigator.of(context).pop();
-    try {
-      await container.read(referralsRepositoryProvider).sendInvite(channel: 'other');
-      container.invalidate(referralsProvider);
-    } catch (_) {
-      // Sharing still goes ahead: the count is bookkeeping.
-    }
-    await SharePlus.instance.share(ShareParams(text: _inviteMessage(widget.code)));
-  }
+  void _shareGenerically() => Navigator.of(context).pop(const _InviteRequest());
 
   @override
   Widget build(BuildContext context) {
@@ -373,14 +419,12 @@ class _InviteSheetState extends ConsumerState<_InviteSheet> {
             ),
             const SizedBox(height: 16),
             ElevatedButton(
-              onPressed: _sending || !_valid ? null : _sendViaWhatsApp,
-              child: _sending
-                  ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                  : const Text('Send via WhatsApp'),
+              onPressed: _valid ? _sendViaWhatsApp : null,
+              child: const Text('Send via WhatsApp'),
             ),
             const SizedBox(height: 10),
             Center(
-              child: TextButton(onPressed: _sending ? null : _shareGenerically, child: const Text('Share another way')),
+              child: TextButton(onPressed: _shareGenerically, child: const Text('Share another way')),
             ),
           ],
         ),

@@ -66,11 +66,19 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
     super.initState();
     _searchCtrl = TextEditingController();
     // Warm the share sheet's "People near you" (one directory request per session), so tapping
-    // Share on a discussion lists everyone at once instead of filling in seconds later.
-    Future.microtask(() {
-      if (mounted) ref.read(shareRecipientsProvider);
-    });
+    // Share on a discussion lists everyone at once instead of filling in seconds later. Only
+    // once Home is showing discussions (Share lives on them), and a moment after, so it never
+    // competes with Home's own load.
+    ref.listenManual<AsyncValue<HomeFeed>>(homeFeedProvider, (_, next) {
+      if (_shareListWarmed || (next.value?.discussions.isEmpty ?? true)) return;
+      _shareListWarmed = true;
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) ref.read(shareRecipientsProvider);
+      });
+    }, fireImmediately: true);
   }
+
+  bool _shareListWarmed = false;
 
   @override
   void dispose() {
@@ -106,8 +114,11 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
 
   String get _cityName => ref.read(homeFeedProvider).asData?.value.city?.name ?? 'your city';
 
+  /// The member's city, as /home names it (no separate profile request just for this).
+  int? get _cityId => ref.read(homeFeedProvider).asData?.value.city?.id;
+
   Future<void> _pickArea() async {
-    final cityId = ref.read(myProfileProvider).asData?.value.cityId;
+    final cityId = _cityId;
     final scope = ref.read(homeScopeProvider);
     final picked = await showAreaScopeSheet(
       context,
@@ -139,7 +150,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
 
   /// One or several areas for the section (BUG-086); none is the whole city again.
   Future<void> _pickSectionArea(NotifierProvider<SectionAreaNotifier, SectionAreas?> provider) async {
-    final cityId = ref.read(myProfileProvider).asData?.value.cityId;
+    final cityId = _cityId;
     final picked = await showAreaMultiSheet(
       context,
       cityId: cityId,
@@ -170,22 +181,25 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
         groupsOverride != null ? ref.watch(groupsSectionScopedProvider(groupsOverride.key)) : null;
 
     // Gentle, dismissible reminder to upload address proof (only when not yet submitted/approved).
-    // A member the admin verified needs none: the action gate lets them through as well.
-    final proof = ref.watch(myAddressProofProvider).asData?.value;
+    // A member the admin verified needs none: the action gate lets them through as well, so
+    // their proof status isn't even fetched.
+    final unverified = user != null && user.isVerified != true;
+    final proof = unverified ? ref.watch(myAddressProofProvider).asData?.value : null;
     // `.value`: the dismissal reloads with every proof status refresh (it's per address);
     // keep the last answer meanwhile so the reminder doesn't blink.
-    final reminderDismissed = ref.watch(docReminderDismissedProvider).value ?? true;
+    final reminderDismissed = unverified ? ref.watch(docReminderDismissedProvider).value ?? true : true;
     final showDocReminder = proof != null &&
-        user?.isVerified != true &&
         proof.hasAddress &&
         !reminderDismissed &&
         (proof.status == 'none' || proof.status == 'rejected');
 
     // "Complete your profile" prompt for SPs whose PRIMARY onboarding flow isn't filled in
     // yet; once complete, a one-time congrats banner takes its place (see profile_congrats.dart).
-    final customFields = ref.watch(customFieldsProvider).asData?.value;
-    final hasMenu = ref.watch(myProviderFeaturesProvider).asData?.value.hasMenu ?? false;
-    final myProfile = ref.watch(myProfileProvider).asData?.value;
+    // Residents never see either, so their profile, fields and features aren't fetched for it.
+    final isSp = user?.isServiceProvider == true;
+    final customFields = isSp ? ref.watch(customFieldsProvider).asData?.value : null;
+    final hasMenu = isSp && (ref.watch(myProviderFeaturesProvider).asData?.value.hasMenu ?? false);
+    final myProfile = isSp ? ref.watch(myProfileProvider).asData?.value : null;
     final bannerFields = customFields == null ? null : _bannerFields(customFields, hasMenu: hasMenu);
     // Completion is what the SP actually did — pressing Confirm on the last onboarding step —
     // not a guess from which fields are filled. Inference couldn't see the Products step at
@@ -195,7 +209,6 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
     final missingRequired = bannerFields != null && hasUnansweredRequiredField(bannerFields);
     final congratsShown = ref.watch(profileCongratsShownProvider).asData?.value ?? true;
 
-    final isSp = user?.isServiceProvider == true;
     final showProfileBanner = isSp && myProfile != null && (!finishedOnboarding || missingRequired);
     // One-time, and only once they've been all the way through.
     final showCongratsBanner = isSp && finishedOnboarding && !missingRequired && !congratsShown;

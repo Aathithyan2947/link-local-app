@@ -1,13 +1,14 @@
-// BUG-027: Groups → a group → Guidelines opens a bottom sheet (drag handle, "Guidelines" title,
-// the group's description as a scrollable body that stays clear of the home indicator; "No
-// guidelines yet." without one). The header action card (Members · Add Person · Guidelines)
-// leaves no empty gap under it, and its tap ripple stays inside the rounded card.
+// BUG-027: Groups → a group → Guidelines opens a page of its own (2026-12-05; was a bottom sheet):
+// green header, the group's description laid out line by line, scrolling clear of the home
+// indicator; "No guidelines yet." without one. The header action card (Members · Add Person ·
+// Guidelines) leaves no empty gap under it, and its tap ripple stays inside the rounded card.
 //
 // Run: see integration_test/support/harness.dart.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:link_local/core/theme/app_colors.dart';
+import 'package:link_local/features/discovery/presentation/group_guidelines_screen.dart';
 import 'package:link_local/features/discovery/presentation/group_profile_screen.dart';
 
 import 'support/harness.dart';
@@ -17,7 +18,7 @@ void main() {
   final api = TestApi();
 
   /// Numbered rules up to ~1.9k characters (the create form allows 2000), ending on a line that
-  /// only shows once the sheet is scrolled to the bottom.
+  /// only shows once the page is scrolled to the bottom.
   const lastRule = 'Last rule: thank the volunteers who sweep the track.';
   final longGuidelines = () {
     final b = StringBuffer();
@@ -52,7 +53,10 @@ void main() {
             w is Container && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).boxShadow != null),
       );
 
-  testWidgets('a long description opens in a scrollable sheet that clears the home indicator', (tester) async {
+  final page = find.byType(GroupGuidelinesScreen);
+  Finder onPage(Finder f) => find.descendant(of: page, matching: f);
+
+  testWidgets('a long description opens on a scrollable page that clears the home indicator', (tester) async {
     await launchApp(tester);
     await loginWithEmail(tester, viewer.email, viewer.password);
     await openGroupFromGroupsTab(tester, longTitle);
@@ -73,51 +77,30 @@ void main() {
 
     await tapOn(tester, find.descendant(of: find.byType(GroupProfileScreen), matching: find.text('Guidelines')),
         settle: const Duration(milliseconds: 900));
-    await pumpUntil(tester, bottomSheet, reason: 'Guidelines opens a bottom sheet');
-    await pumpFor(tester, const Duration(milliseconds: 500));
-
-    final sheet = tester.getRect(bottomSheet);
-    final screen = screenSize(tester);
-    final insets = viewPadding(tester);
-    // Drag handle at the top, then the title, then the description.
-    final handle = inSheet(find.byWidgetPredicate(
-        (w) => w is Container && w.constraints == const BoxConstraints.tightFor(width: 40, height: 4)));
-    expect(handle, findsOneWidget, reason: 'a drag handle');
-    expect(tester.getRect(handle).top - sheet.top, lessThan(16));
-    expect(tester.getCenter(handle).dx, moreOrLessEquals(sheet.center.dx, epsilon: 1));
-    final title = inSheet(find.text('Guidelines'));
-    expect(title, findsOneWidget);
-    expect(tester.getRect(title).top, greaterThan(tester.getRect(handle).bottom));
-    final body = inSheet(find.text(longGuidelines));
-    expect(body, findsOneWidget, reason: 'the description is the body');
-    expect(sheet.top, greaterThan(insets.top), reason: 'the sheet stays below the status bar');
-
-    // The body scrolls inside the sheet; the title stays put.
-    final scrollable = inSheet(find.byType(Scrollable));
-    expect(scrollable, findsOneWidget);
-    final position = tester.state<ScrollableState>(scrollable).position;
-    expect(position.maxScrollExtent, greaterThan(0), reason: 'a long text scrolls');
-    final viewport = tester.getRect(scrollable);
-    expect(viewport.bottom, lessThanOrEqualTo(screen.height - insets.bottom + 0.5),
-        reason: 'nothing under the home indicator (viewport $viewport, screen $screen, insets $insets)');
+    await pumpUntil(tester, page, reason: 'Guidelines opens a page');
+    expect(bottomSheet, findsNothing);
+    expect(onPage(find.text('Guidelines')), findsOneWidget);
+    expect(onPage(find.text(longTitle)), findsOneWidget, reason: 'which group');
+    expect(onPage(find.text('1.')), findsOneWidget, reason: 'numbered rules are a list');
     await screenshot(tester, 'bug027_guidelines_long_top');
 
-    final titleTop = tester.getRect(title).top;
+    final scrollable = onPage(find.byType(Scrollable));
+    final position = tester.state<ScrollableState>(scrollable).position;
+    expect(position.maxScrollExtent, greaterThan(0), reason: 'a long text scrolls');
     for (var i = 0; i < 12 && position.pixels < position.maxScrollExtent; i++) {
       await tester.drag(scrollable, const Offset(0, -500));
       await pumpFor(tester, const Duration(milliseconds: 400));
     }
     await pumpFor(tester, const Duration(milliseconds: 1200)); // iOS bounces past the end, then back
-    expect(position.pixels, moreOrLessEquals(position.maxScrollExtent, epsilon: 1), reason: 'scrolls to the end');
-    expect(tester.getRect(title).top, titleTop, reason: 'the title stays put while the text scrolls');
-    // At the end, the text's last line sits inside the visible viewport, above the home indicator.
-    final textBottom = tester.getRect(body).bottom;
-    expect(textBottom, lessThanOrEqualTo(viewport.bottom), reason: 'the last rule is visible');
-    expect(textBottom, lessThanOrEqualTo(screen.height - insets.bottom));
+    final last = onPage(find.text(lastRule));
+    expect(last, findsOneWidget, reason: 'the last rule is there');
+    final screen = screenSize(tester);
+    expect(tester.getRect(last).bottom, lessThanOrEqualTo(screen.height - viewPadding(tester).bottom),
+        reason: 'the last rule clears the home indicator');
     expect(tester.takeException(), isNull, reason: 'no overflow');
     await screenshot(tester, 'bug027_guidelines_long_end');
-
-    await dismissSheet(tester);
+    await goBack(tester);
+    await pumpUntilGone(tester, page);
   });
 
   testWidgets('no description shows "No guidelines yet." and the card sits flush on a member\'s page',
@@ -134,14 +117,11 @@ void main() {
 
     await tapOn(tester, find.descendant(of: find.byType(GroupProfileScreen), matching: find.text('Guidelines')),
         settle: const Duration(milliseconds: 900));
-    await pumpUntil(tester, bottomSheet);
-    await pumpFor(tester, const Duration(milliseconds: 500));
-    expect(inSheet(find.text('Guidelines')), findsOneWidget);
-    expect(inSheet(find.text('No guidelines yet.')), findsOneWidget);
-    final screen = screenSize(tester);
-    expect(tester.getRect(bottomSheet).height, lessThan(screen.height / 3), reason: 'a short sheet for a short text');
+    await pumpUntil(tester, page);
+    expect(onPage(find.text('No guidelines yet.')), findsOneWidget);
     await screenshot(tester, 'bug027_guidelines_empty');
-    await dismissSheet(tester);
+    await goBack(tester);
+    await pumpUntilGone(tester, page);
   });
 
   testWidgets('the action ripple stays inside the rounded card', (tester) async {

@@ -26,11 +26,18 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   // 0 = Home feed, 1 = Discover.
   int _body = 0;
 
+  /// Discover is built the first time it's opened, then kept. Built behind Home at launch, it
+  /// fetched its three lists (50 events, groups and providers) before anyone looked at them.
+  bool _discoverBuilt = false;
+
   void _goHome() => setState(() => _body = 0);
 
   void _openDiscover(int discoverTab) {
     ref.read(discoverTabProvider.notifier).set(discoverTab);
-    setState(() => _body = 1);
+    setState(() {
+      _body = 1;
+      _discoverBuilt = true;
+    });
   }
 
   void _openProfile() {
@@ -57,7 +64,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         index: _body,
         children: [
           HomeFeedScreen(onProfile: _openProfile, onOpenDiscover: _openDiscover),
-          DiscoverScreen(onBack: _goHome),
+          if (_discoverBuilt) DiscoverScreen(onBack: _goHome) else const SizedBox.shrink(),
         ],
       ),
       bottomNavigationBar: _BottomBar(

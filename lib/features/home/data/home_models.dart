@@ -5,11 +5,12 @@ int _asInt(dynamic v) => v is int ? v : int.tryParse('$v') ?? 0;
 double? _asDouble(dynamic v) => v == null ? null : (v is num ? v.toDouble() : double.tryParse('$v'));
 
 class HomeCity {
-  const HomeCity({required this.name, this.state});
+  const HomeCity({this.id, required this.name, this.state});
+  final int? id;
   final String name;
   final String? state;
   factory HomeCity.fromJson(Map<String, dynamic> j) =>
-      HomeCity(name: j['name'] as String? ?? '', state: j['state'] as String?);
+      HomeCity(id: (j['id'] as num?)?.toInt(), name: j['name'] as String? ?? '', state: j['state'] as String?);
   String get label => state == null ? name : '$name, $state';
 }
 

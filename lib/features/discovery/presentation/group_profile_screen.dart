@@ -23,6 +23,7 @@ import '../../profile/data/profile_repository.dart';
 import '../data/group_detail_models.dart';
 import '../discovery_repository.dart';
 import '../group_lists_refresh.dart';
+import 'group_guidelines_screen.dart';
 import 'group_members_screen.dart';
 import '../../../core/text/plural.dart';
 
@@ -332,15 +333,9 @@ class _GroupProfileScreenState extends ConsumerState<GroupProfileScreen> {
   void _showMembers(GroupDetail g) =>
       context.pushPage(MaterialPageRoute(builder: (_) => GroupMembersScreen(groupId: g.id)));
 
-  void _showGuidelines(GroupDetail g) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) => _GuidelinesSheet(guidelines: g.description),
-    );
-  }
+  /// A page of its own, like Group Members (BUG-027), in place of the old bottom sheet.
+  void _showGuidelines(GroupDetail g) =>
+      context.pushPage(MaterialPageRoute(builder: (_) => GroupGuidelinesScreen(group: g)));
 
   @override
   Widget build(BuildContext context) {
@@ -672,50 +667,6 @@ class _GroupProfileScreenState extends ConsumerState<GroupProfileScreen> {
           ),
         ),
       );
-}
-
-/// "Guidelines": the group's description (the create form's "Description / guidelines"). A long
-/// one scrolls inside the sheet instead of overflowing it (BUG-027).
-class _GuidelinesSheet extends StatelessWidget {
-  const _GuidelinesSheet({required this.guidelines});
-  final String? guidelines;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = guidelines?.trim() ?? '';
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          // Stretch, so a short text doesn't shrink the sheet to its own width.
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(top: 10),
-                decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2)),
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 14, 20, 8),
-              child: Text('Guidelines', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
-            ),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                child: text.isEmpty
-                    ? const Text('No guidelines yet.', style: TextStyle(color: AppColors.textMuted))
-                    : Text(text, style: const TextStyle(fontSize: 14, height: 1.5, color: AppColors.textSecondary)),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 /// "Choose a new admin": the members who could take the group over; tapping one picks them.

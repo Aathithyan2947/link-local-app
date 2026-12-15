@@ -122,9 +122,20 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets("BUG-061: Home warms the share sheet's people list", (tester) async {
-    final members = await _pumpHome(tester, _feed());
+  testWidgets("BUG-061: Home warms the share sheet's people list, once its discussions show", (tester) async {
+    final members = await _pumpHome(tester, _feed(discussions: [
+      {'id': 1, 'textContent': 'Anyone for a walk?', 'user': {'profile': {'name': 'Asha'}}},
+    ]));
+    expect(members.calls, 0, reason: "not while Home's own load is under way");
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
     expect(members.calls, 1);
+  });
+
+  testWidgets('with no discussions (no Share button) the people list is not fetched', (tester) async {
+    final members = await _pumpHome(tester, _feed());
+    await tester.pump(const Duration(seconds: 3));
+    expect(members.calls, 0);
   });
 
   testWidgets('BUG-085: the search hint is short and says what it searches', (tester) async {

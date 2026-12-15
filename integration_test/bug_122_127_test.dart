@@ -3,8 +3,8 @@
 //    it starts (no reopening); someone who hasn't joined sees Ongoing and can still join.
 //  * 123/124: the Events list puts events still to come above finished ones; an event page
 //    opened again shows a time the admin changed meanwhile; a typed place has Open in Maps.
-//  * 127: Copy counts as an invite shared (once a day), and a friend who joins with the code
-//    takes that share.
+//  * 127: the counts move with a friend who joins with the code (Invites shared and Registered).
+//    Copying the code no longer counts by itself (BUG-050, 2026-12-05).
 // Google place suggestions (122) aren't checked here: the test backend has no Google key.
 //
 // Run: see integration_test/support/harness.dart.
@@ -159,7 +159,7 @@ void main() {
     await screenshot(tester, 'b122_typed_place_maps_link');
   });
 
-  testWidgets('127: Copy counts as a share, once a day, and a friend who joins takes it', (tester) async {
+  testWidgets('127: Copy counts nothing by itself; a friend who joins with the code counts', (tester) async {
     await launchApp(tester);
     await loginWithEmail(tester, walkIn.email, walkIn.password);
     final profileIcon = find.descendant(of: find.byType(HomeFeedScreen), matching: find.byIcon(Icons.person));
@@ -172,12 +172,11 @@ void main() {
     await pumpUntil(tester, find.text('Invites shared'), reason: 'the summary loads');
 
     Finder tile(String label) => find.ancestor(of: find.text(label), matching: find.byType(Column)).first;
-    await tapOn(tester, find.text('Copy'), settle: const Duration(milliseconds: 900));
-    await pumpUntil(tester, find.text('1/500 Used today'), timeout: const Duration(seconds: 15), reason: 'the copy counted');
-    expect(find.descendant(of: tile('Invites shared'), matching: find.text('1')), findsOneWidget);
     await tapOn(tester, find.text('Copy'), settle: const Duration(milliseconds: 1500));
-    expect(find.text('1/500 Used today'), findsOneWidget, reason: 'a second copy the same day counts once');
-    await screenshot(tester, 'b127_copy_counted');
+    expect(find.text('Invite code copied'), findsOneWidget);
+    expect(find.text('0/500 Used today'), findsOneWidget, reason: 'copying is not sharing (BUG-050)');
+    expect(find.descendant(of: tile('Invites shared'), matching: find.text('0')), findsOneWidget);
+    await screenshot(tester, 'b127_copy_not_counted');
 
     final code = TestApi.ok(await api.send('GET', '/referrals/mine', token: walkIn.token), 'code')['data']['inviteCode'];
     TestApi.ok(
@@ -192,8 +191,8 @@ void main() {
     await tester.fling(find.byType(ListView).first, const Offset(0, 400), 1000);
     await pumpUntil(tester, find.text('Bx Friend $stamp'), timeout: const Duration(seconds: 15), reason: 'refreshed list');
     expect(find.descendant(of: tile('Invites shared'), matching: find.text('1')), findsOneWidget,
-        reason: 'the friend took the copied share');
+        reason: 'the friend who joined counts as shared');
     expect(find.descendant(of: tile('Registered'), matching: find.text('1')), findsOneWidget);
-    await screenshot(tester, 'b127_friend_took_share');
+    await screenshot(tester, 'b127_friend_counted');
   });
 }

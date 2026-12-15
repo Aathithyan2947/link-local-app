@@ -352,6 +352,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                 'location',
                 PlaceSearchField(
                   controller: _location,
+                  initiallyPinned: _place != null,
                   // Suggestions come from the host's own city.
                   cityId: ref.watch(myProfileProvider).asData?.value.cityId,
                   onChanged: (p) {

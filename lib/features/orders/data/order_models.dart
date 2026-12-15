@@ -331,3 +331,14 @@ class OrderModel {
     );
   }
 }
+
+/// [orders] placed with the provider [spProfileId], newest first (BUG-013's Order History).
+List<OrderModel> ordersWithProvider(List<OrderModel> orders, int spProfileId) {
+  final mine = orders.where((o) => o.spProfileId == spProfileId).toList();
+  final epoch = DateTime.fromMillisecondsSinceEpoch(0);
+  mine.sort((a, b) {
+    final byTime = (b.placedAt ?? epoch).compareTo(a.placedAt ?? epoch);
+    return byTime != 0 ? byTime : b.id.compareTo(a.id);
+  });
+  return mine;
+}

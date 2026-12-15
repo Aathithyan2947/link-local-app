@@ -10,20 +10,25 @@ import '../data/orders_repository.dart';
 import 'order_tracking_screen.dart';
 import '../../../core/navigation/push_guard.dart';
 
-/// The buyer's orders — status, items and totals.
+/// The buyer's orders — status, items and totals. With [spProfileId], only those with that
+/// provider (the provider page's Order History → Show All, BUG-013).
 class MyOrdersScreen extends ConsumerWidget {
-  const MyOrdersScreen({super.key});
+  const MyOrdersScreen({super.key, this.spProfileId, this.title = 'Orders & Bookings'});
+  final int? spProfileId;
+  final String title;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(myOrdersProvider);
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(title: const Text('Orders & Bookings')),
+      appBar: AppBar(title: Text(title)),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
         error: (e, _) => Center(child: OutlinedButton(onPressed: () => ref.invalidate(myOrdersProvider), child: const Text('Retry'))),
-        data: (orders) {
+        data: (all) {
+          final sp = spProfileId;
+          final orders = sp == null ? all : ordersWithProvider(all, sp);
           if (orders.isEmpty) return const Center(child: Text('No orders yet.'));
           return RefreshIndicator(
             color: AppColors.primary,

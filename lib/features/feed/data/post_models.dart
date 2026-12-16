@@ -35,9 +35,13 @@ class PostMedia {
   bool get isVideo => mediaType == 'video';
 
   /// A still to show for a video: Cloudinary serves a frame of an uploaded video when the
-  /// extension is swapped for .jpg. Null when the URL isn't a Cloudinary video.
+  /// extension is swapped for .jpg, and uploads to LinkLocal's S3 store a poster frame under the
+  /// same name with .jpg. Null for any other URL.
   String? get videoPoster {
-    if (!isVideo || !url.contains('/video/upload/')) return null;
+    if (!isVideo) return null;
+    final cloudinary = url.contains('/video/upload/');
+    final s3 = url.contains('.amazonaws.com/public/') && RegExp(r'\.(mp4|mov)$', caseSensitive: false).hasMatch(url);
+    if (!cloudinary && !s3) return null;
     final dot = url.lastIndexOf('.');
     return dot > url.lastIndexOf('/') ? '${url.substring(0, dot)}.jpg' : '$url.jpg';
   }

@@ -38,8 +38,15 @@ class ProfileRepository {
         (_) {},
       );
 
-  Future<void> updateEmail(String? email) =>
-      _wrap(() => _dio.patch('/profiles/me/email', data: {'email': email}), (_) {});
+  /// Emails a 6-digit code to [email] before it can go on the account. Returns the code itself
+  /// only on test servers.
+  Future<String?> requestEmailCode(String email) => _wrap(
+      () => _dio.post('/profiles/me/email/code', data: {'email': email}),
+      (d) => d is Map ? d['devOtp'] as String? : null);
+
+  /// Sets the account's email with the [code] sent to it, or removes it (`null`).
+  Future<void> updateEmail(String? email, {String? code}) =>
+      _wrap(() => _dio.patch('/profiles/me/email', data: {'email': email, 'code': ?code}), (_) {});
 
   /// mediaType: photo | video
   Future<void> addMedia(Uint8List bytes, String filename, String mediaType) => _wrap(

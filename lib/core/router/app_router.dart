@@ -68,6 +68,10 @@ String? unfinishedSignupRedirect(AuthState auth, String loc) {
   return null;
 }
 
+/// The app's navigator, for opening a screen from outside the widget tree (a tapped push
+/// notification).
+final rootNavigatorKey = GlobalKey<NavigatorState>();
+
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier(0);
   ref.listen(authControllerProvider, (_, _) => refresh.value++);
@@ -75,6 +79,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   ref.onDispose(refresh.dispose);
 
   return GoRouter(
+    navigatorKey: rootNavigatorKey,
     initialLocation: Routes.splash,
     refreshListenable: refresh,
     // Lets a screen know when a route pushed on top of it was popped, so it can refetch what

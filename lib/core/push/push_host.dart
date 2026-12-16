@@ -1,0 +1,128 @@
+import 'dart:async';
+
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../features/auth/application/auth_controller.dart';
+import '../../features/notifications/data/notification_models.dart';
+import '../../features/notifications/data/notifications_repository.dart';
+import '../../features/notifications/presentation/notification_navigation.dart';
+import '../router/app_router.dart';
+import 'push_notifications.dart';
+
+/// Sits above the app's navigator and connects it to push notifications:
+///  * once someone is signed in (and the home screen is up), asks for permission the first time
+///    and registers this phone with the backend;
+///  * a notification that arrives while the app is open is shown (Android) and refreshes the
+///    inbox and its badge;
+///  * tapping a notification (app open, in the background, or closed) opens the same screen the
+///    inbox would, and marks it read.
+/// Does nothing when Firebase didn't start (widget tests, a failed start).
+class PushHost extends ConsumerStatefulWidget {
+  const PushHost({super.key, required this.child});
+  final Widget child;
+
+  @override
+  ConsumerState<PushHost> createState() => _PushHostState();
+}
+
+class _PushHostState extends ConsumerState<PushHost> {
+  final _subs = <StreamSubscription<Object?>>[];
+  int? _registeredFor;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!ref.read(pushReadyProvider)) return;
+    _subs
+      ..add(FirebaseMessaging.onMessage.listen(_onForeground))
+      ..add(FirebaseMessaging.onMessageOpenedApp.listen((m) => _open(m.data)))
+      ..add(localNotificationTaps.stream.listen(_open));
+    // Opened from a notification while the app was closed.
+    FirebaseMessaging.instance.getInitialMessage().then((m) {
+      if (m != null) _open(m.data);
+    });
+    _registerIfSignedIn();
+  }
+
+  @override
+  void dispose() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    super.dispose();
+  }
+
+  bool get _signedIn => ref.read(authControllerProvider).status == AuthStatus.authenticated;
+
+  /// Once per account, after the home screen is up (so the permission prompt isn't the first thing
+  /// a new member sees).
+  Future<void> _registerIfSignedIn() async {
+    final userId = ref.read(authControllerProvider).user?.id;
+    if (!_signedIn || userId == null || _registeredFor == userId) return;
+    _registeredFor = userId;
+    if (!await _waitForHome()) {
+      _registeredFor = null;
+      return;
+    }
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (!mounted || ref.read(authControllerProvider).user?.id != userId) return;
+    await ref.read(pushRegistrarProvider).register();
+  }
+
+  /// Waits (up to 15 s) until a signed-in member is on the home screen.
+  Future<bool> _waitForHome() async {
+    for (var i = 0; i < 60; i++) {
+      if (!mounted || !_signedIn) return false;
+      final at = ref.read(routerProvider).routeInformationProvider.value.uri.path;
+      if (at == Routes.home && rootNavigatorKey.currentContext != null) return true;
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    return false;
+  }
+
+  void _refreshInbox() {
+    ref.invalidate(notificationsProvider);
+    ref.invalidate(unreadCountProvider);
+  }
+
+  Future<void> _onForeground(RemoteMessage message) async {
+    _refreshInbox();
+    await showForegroundNotification(message);
+  }
+
+  Future<void> _open(Map<String, dynamic> data) async {
+    final notificationId = int.tryParse('${data['notificationId'] ?? ''}');
+    final n = AppNotification(
+      id: notificationId ?? 0,
+      title: '',
+      type: '${data['type'] ?? ''}',
+      entityType: data['entityType'] as String?,
+      entityId: int.tryParse('${data['entityId'] ?? ''}'),
+      isRead: false,
+    );
+    if (!await _waitForHome()) return;
+    if (notificationId != null) {
+      ref.read(notificationsRepositoryProvider).markRead(notificationId).ignore();
+    }
+    _refreshInbox();
+    final context = rootNavigatorKey.currentContext;
+    if (context == null || !context.mounted || !notificationHasTarget(n)) return;
+    await openNotificationTarget(context, ref, n);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // A sign-in (or switching accounts) registers this phone for that account.
+    if (!ref.read(pushReadyProvider)) return widget.child;
+    ref.listen(authControllerProvider, (_, next) {
+      if (next.status == AuthStatus.authenticated) {
+        _registerIfSignedIn();
+      } else {
+        _registeredFor = null;
+      }
+    });
+    return widget.child;
+  }
+}

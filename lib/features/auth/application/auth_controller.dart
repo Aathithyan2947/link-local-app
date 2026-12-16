@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/auth/auth_scope.dart';
+import '../../../core/push/push_notifications.dart';
 import '../../../core/storage/intro_seen.dart';
 import '../../../core/storage/signup_progress.dart';
 import '../../../core/storage/token_storage.dart';
@@ -151,6 +152,8 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> logout() async {
+    // While still signed in: this phone stops getting the account's push notifications.
+    await ref.read(pushRegistrarProvider).unregister();
     await _tokens.clear();
     _setAuthState(const AuthState(status: AuthStatus.unauthenticated));
   }

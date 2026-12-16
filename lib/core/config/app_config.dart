@@ -5,11 +5,11 @@ import 'dart:io' show Platform;
 abstract class AppConfig {
   static const String _override = String.fromEnvironment('API_BASE_URL');
 
-  /// Flip to `false` to point the app back at the hosted Render backend.
+  /// Flip to `true` to point the app at a local backend instead of the hosted one.
   static const bool useLocalBackend = false;
 
-  static const String _renderApiBaseUrl =
-      'https://link-local-backend.onrender.com/api/v1';
+  /// The hosted API on AWS (Mumbai), since 2026-12-16 (it replaced Render).
+  static const String _hostedApiBaseUrl = 'https://api.linklocal.in/api/v1';
 
   /// Local backend (`npm run dev` in link-local-backend, port 4000).
   /// The Android emulator reaches the host machine via 10.0.2.2; the iOS
@@ -21,7 +21,7 @@ abstract class AppConfig {
 
   static String get apiBaseUrl {
     if (_override.isNotEmpty) return _override;
-    return useLocalBackend ? _localApiBaseUrl : _renderApiBaseUrl;
+    return useLocalBackend ? _localApiBaseUrl : _hostedApiBaseUrl;
   }
 
   /// Host root for backend-served assets (strips the `/api/v1` suffix).

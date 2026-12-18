@@ -28,8 +28,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _loading = false;
+  // Server problems only; a field's own problem shows under it, all of them at once.
   String? _error;
+  String? _phoneError;
   String? _emailError;
+  String? _passwordError;
 
   @override
   void dispose() {
@@ -39,17 +42,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
-  Future<void> _sendOtp() async {
+  String? _phoneProblem() {
     final phone = _phone.text.trim();
-    if (phone.isEmpty) {
-      setState(() => _error = 'Enter your mobile number');
-      return;
-    }
+    if (phone.isEmpty) return 'Enter your mobile number';
     // Mirrors the register screen: the field only admits digits, so this catches a short entry.
-    if (!RegExp(r'^[0-9]{10}$').hasMatch(phone)) {
-      setState(() => _error = 'Enter a valid 10-digit mobile number');
-      return;
-    }
+    return RegExp(r'^[0-9]{10}$').hasMatch(phone) ? null : 'Enter a valid 10-digit mobile number';
+  }
+
+  /// Email only (BUG-106): a mobile number logs in with an OTP on the Mobile tab.
+  String? _emailProblem({bool allowEmpty = false}) {
+    final email = _email.text.trim();
+    if (email.isEmpty) return allowEmpty ? null : 'Enter your email';
+    return EmailRules.isValid(email) ? null : EmailRules.invalid;
+  }
+
+  Future<void> _sendOtp() async {
+    setState(() => _phoneError = _phoneProblem());
+    if (_phoneError != null) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -77,8 +86,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     setState(() {
       if (EmailRules.isValid(identifier)) _email.text = identifier;
       _password.clear();
-      _error = null;
-      _emailError = null;
+      _error = _emailError = _passwordError = null;
     });
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Password updated. Log in with your new password.')),
@@ -87,23 +95,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _loginEmail() async {
     final email = _email.text.trim();
-    // Email only (BUG-106): a mobile number logs in with an OTP on the Mobile tab.
-    if (email.isNotEmpty && !EmailRules.isValid(email)) {
-      setState(() {
-        _emailError = EmailRules.invalid;
-        _error = null;
-      });
-      return;
-    }
-    if (email.isEmpty || _password.text.isEmpty) {
-      setState(() => _error = 'Enter your email and password');
-      return;
-    }
     setState(() {
-      _loading = true;
       _error = null;
-      _emailError = null;
+      _emailError = _emailProblem();
+      _passwordError = _password.text.isEmpty ? 'Enter your password' : null;
     });
+    if (_emailError != null || _passwordError != null) return;
+    setState(() => _loading = true);
     try {
       await ref
           .read(authControllerProvider.notifier)
@@ -139,7 +137,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     value: _tab,
                     onChanged: (i) => setState(() {
                       _tab = i;
-                      _error = null;
+                      _error = _phoneError = _emailError = _passwordError = null;
                     }),
                     tabs: const ['Mobile no.', 'Email'],
                   ),
@@ -152,6 +150,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       keyboardType: TextInputType.phone,
                       maxLength: 10,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      errorText: _phoneError,
+                      onChanged: (_) {
+                        if (_phoneError != null) setState(() => _phoneError = _phoneProblem());
+                      },
                     )
                   else ...[
                     PillField(
@@ -160,12 +162,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       icon: Icons.mail_outline,
                       keyboardType: TextInputType.emailAddress,
                       errorText: _emailError,
+                      // Checked when you move on (an empty field waits for Log in), then as you
+                      // type until it's right.
                       onChanged: (_) {
-                        if (_emailError != null) setState(() => _emailError = null);
+                        if (_emailError != null) setState(() => _emailError = _emailProblem(allowEmpty: true));
+                      },
+                      onFocusLost: () {
+                        if (mounted) setState(() => _emailError = _emailProblem(allowEmpty: true));
                       },
                     ),
                     const SizedBox(height: 16),
-                    PillField(controller: _password, hint: 'Enter your Password', icon: Icons.lock_outline, obscure: true),
+                    PillField(
+                      controller: _password,
+                      hint: 'Enter your Password',
+                      icon: Icons.lock_outline,
+                      obscure: true,
+                      errorText: _passwordError,
+                      onChanged: (_) {
+                        if (_passwordError != null) setState(() => _passwordError = null);
+                      },
+                    ),
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton(
@@ -189,10 +205,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Text("Don't have an account? ", style: TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.w500)),
+                      const Text("Don't have an account? ",
+                          style: TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.w500, fontSize: 16)),
                       GestureDetector(
                         onTap: () => context.go(Routes.register),
-                        child: const Text('Sign Up', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700)),
+                        child: const Text('Sign Up',
+                            style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700, fontSize: 16)),
                       ),
                     ],
                   ),

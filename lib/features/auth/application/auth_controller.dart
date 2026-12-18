@@ -86,6 +86,7 @@ class AuthController extends Notifier<AuthState> {
     String userType = 'resident',
     String? referralCode,
     int? referralSourceId,
+    String? otp,
   }) async {
     final result = await _repo.register(
       name: name,
@@ -95,6 +96,7 @@ class AuthController extends Notifier<AuthState> {
       userType: userType,
       referralCode: referralCode,
       referralSourceId: referralSourceId,
+      otp: otp,
     );
     await _tokens.save(accessToken: result.accessToken, refreshToken: result.refreshToken);
     await SignupProgress.markUnfinished(result.user.id);

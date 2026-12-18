@@ -1,0 +1,18 @@
+# Launcher icons from the app logo (Figma "Frame 46"). The PNGs in assets/branding/ are made
+# from linklocal_icon.svg by assets/branding/make_icons.sh; then regenerate the icons with:
+#   dart run flutter_launcher_icons
+#   git checkout -- ios/Runner.xcodeproj/project.pbxproj   # the tool wrongly rewrites a build setting
+flutter_launcher_icons:
+  # iOS, and Android before 8.0: the gradient fills the square and the OS rounds the corners.
+  image_path: "assets/branding/icon_full.png"
+  ios: true
+  remove_alpha_ios: true
+  android: true
+  min_sdk_android: 21
+  # Android 8.0+ adaptive icon: the logo's artwork sits inside the safe zone, so circle and
+  # squircle masks don't clip it; Android 13+ tints the monochrome layer for themed icons.
+  adaptive_icon_background: "assets/branding/icon_background.png"
+  adaptive_icon_foreground: "assets/branding/icon_foreground.png"
+  adaptive_icon_monochrome: "assets/branding/icon_monochrome.png"
+  # The PNGs already leave the safe-zone margin, so no extra inset.
+  adaptive_icon_foreground_inset: 0

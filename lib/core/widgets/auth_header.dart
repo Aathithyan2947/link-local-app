@@ -115,7 +115,7 @@ class AuthSegmentedTabs extends StatelessWidget {
 
 /// Pill input with a leading icon (matches the rounded Figma fields). A password field
 /// (`obscure`) gets an eye button that shows/hides what was typed; `errorText` shows a
-/// message under the field.
+/// message under the field; `onFocusLost` runs when the person moves on to another field.
 class PillField extends StatefulWidget {
   const PillField({
     super.key,
@@ -129,6 +129,7 @@ class PillField extends StatefulWidget {
     this.enabled = true,
     this.errorText,
     this.onChanged,
+    this.onFocusLost,
     this.textCapitalization = TextCapitalization.none,
   });
   final TextEditingController controller;
@@ -141,6 +142,7 @@ class PillField extends StatefulWidget {
   final List<TextInputFormatter>? inputFormatters;
   final String? errorText;
   final ValueChanged<String>? onChanged;
+  final VoidCallback? onFocusLost;
   final TextCapitalization textCapitalization;
 
   @override
@@ -157,7 +159,7 @@ class _PillFieldState extends State<PillField> {
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
+    final field = TextField(
       controller: widget.controller,
       enabled: widget.enabled,
       obscureText: widget.obscure && _hidden,
@@ -192,6 +194,15 @@ class _PillFieldState extends State<PillField> {
         errorBorder: _border(AppColors.error),
         focusedErrorBorder: _border(AppColors.error, 1.6),
       ),
+    );
+    if (widget.onFocusLost == null) return field;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (focused) {
+        if (!focused) widget.onFocusLost!();
+      },
+      child: field,
     );
   }
 }

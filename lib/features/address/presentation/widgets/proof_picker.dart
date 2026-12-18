@@ -91,7 +91,7 @@ class _SourceIcon extends StatelessWidget {
   }
 }
 
-/// Selectable proof-type card (Utility Bills / Any Other Proof).
+/// Selectable proof-type card (Upload Utility bills / Upload any other address proof).
 class ProofTypeCard extends StatelessWidget {
   const ProofTypeCard({
     super.key,
@@ -141,6 +141,28 @@ class ProofTypeCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The reassurance under the proof upload, on sign-up and in the profile.
+class ProofPrivacyNote extends StatelessWidget {
+  const ProofPrivacyNote({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(Icons.lock_outline, size: 18, color: AppColors.textSecondary),
+        SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            'Your documents stay private and secure with us. They are never shared publicly.',
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
+          ),
+        ),
+      ],
     );
   }
 }

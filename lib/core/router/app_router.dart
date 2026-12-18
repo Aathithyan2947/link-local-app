@@ -11,6 +11,7 @@ import '../../features/auth/presentation/role_selection_screen.dart';
 import '../../features/auth/presentation/verification_hold_screen.dart';
 import '../../features/address/presentation/address_capture_screen.dart';
 import '../../features/address/presentation/address_verify_screen.dart';
+import '../../features/referrals/presentation/signup_referral_screen.dart';
 import '../../features/services/presentation/service_category_screen.dart';
 import '../../features/home/presentation/home_shell.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
@@ -24,6 +25,7 @@ abstract class Routes {
   static const otp = '/otp';
   static const address = '/address';
   static const verifyAddress = '/verify-address';
+  static const referral = '/referral';
   static const roleSelection = '/role-selection';
   static const serviceCategory = '/service-category';
   static const verificationHold = '/verification-hold';
@@ -59,7 +61,13 @@ bool lastPopWasMenuOrDialog() {
 /// as a provider with no services.
 String? unfinishedSignupRedirect(AuthState auth, String loc) {
   if (auth.signupUnfinished) {
-    const signupSteps = {Routes.address, Routes.verifyAddress, Routes.roleSelection, Routes.serviceCategory};
+    const signupSteps = {
+      Routes.address,
+      Routes.verifyAddress,
+      Routes.referral,
+      Routes.roleSelection,
+      Routes.serviceCategory,
+    };
     return signupSteps.contains(loc) ? null : Routes.roleSelection;
   }
   if (auth.user?.isServiceProvider == true && auth.user?.hasServices == false) {
@@ -112,11 +120,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         return introSeen ? Routes.login : Routes.onboarding;
       }
 
-      // Logged in but address not yet captured → push the onboarding-address flow.
-      final needsAddress = !(auth.user?.hasAddress ?? false);
+      // Logged in but the address step not done yet (no address, and no city picked with
+      // "Skip for now") → push the onboarding-address flow.
+      final needsAddress = !(auth.user?.hasCity ?? false);
       final onAddressFlow = {
         Routes.address,
         Routes.verifyAddress,
+        Routes.referral,
         Routes.roleSelection,
         Routes.serviceCategory,
       }.contains(loc);
@@ -144,6 +154,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: Routes.address, builder: (_, _) => const AddressCaptureScreen()),
       GoRoute(path: Routes.verifyAddress, builder: (_, _) => const AddressVerifyScreen()),
+      GoRoute(path: Routes.referral, builder: (_, _) => const SignupReferralScreen()),
       GoRoute(path: Routes.roleSelection, builder: (_, _) => const RoleSelectionScreen()),
       GoRoute(path: Routes.serviceCategory, builder: (_, _) => const ServiceCategoryScreen()),
       GoRoute(path: Routes.verificationHold, builder: (_, _) => const VerificationHoldScreen()),

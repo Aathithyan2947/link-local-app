@@ -285,6 +285,7 @@ class ServiceProviderItem {
     this.areaName,
     this.cityName,
     this.distanceLabel,
+    this.servesYou = false,
   });
   final int id;
   final String name;
@@ -300,6 +301,10 @@ class ServiceProviderItem {
 
   /// Rounded distance from the viewer ("< 500 m", "1.5 km", "10+ km"); null when unknown.
   final String? distanceLabel;
+
+  /// One of the provider's serviceable areas is the viewer's area or pincode; such providers
+  /// come first in lists. False from older servers.
+  final bool servesYou;
 
   /// "Pai Nagar, Mumbai | 1.5 km", dropping whichever parts are missing; empty when none.
   String get locationLine {
@@ -335,6 +340,7 @@ class ServiceProviderItem {
       areaName: j['areaName'] as String?,
       cityName: j['cityName'] as String?,
       distanceLabel: j['distanceLabel'] as String?,
+      servesYou: j['servesYou'] == true,
     );
   }
 }

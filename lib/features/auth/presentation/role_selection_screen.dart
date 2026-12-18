@@ -8,6 +8,8 @@ import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../application/auth_controller.dart';
 
+/// Sign-up's role step: everyone joins as a resident; ticking the one card makes them a service
+/// provider as well (and goes on to pick their service).
 class RoleSelectionScreen extends ConsumerStatefulWidget {
   const RoleSelectionScreen({super.key});
 
@@ -16,21 +18,17 @@ class RoleSelectionScreen extends ConsumerStatefulWidget {
 }
 
 class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
-  String? _role;
+  bool _offersServices = false;
   bool _loading = false;
   String? _error;
 
   Future<void> _continue() async {
-    if (_role == null) {
-      setState(() => _error = 'Please choose how you’ll use Link Local');
-      return;
-    }
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      if (_role == 'service_provider') {
+      if (_offersServices) {
         // Set type, then go pick services (which finishes onboarding → home).
         await ref.read(authControllerProvider.notifier).setUserType('service_provider');
         if (mounted) context.go(Routes.serviceCategory);
@@ -57,26 +55,20 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('How will you use Link Local?', style: theme.textTheme.headlineSmall),
-              const SizedBox(height: 8),
-              Text('You can offer services later from your profile too.',
-                  style: theme.textTheme.bodyMedium),
+              Text('Do you also provide special services that you can offer the community?',
+                  style: theme.textTheme.headlineSmall),
               const SizedBox(height: 28),
               _RoleCard(
-                icon: Icons.home_outlined,
-                title: 'Resident',
-                subtitle: 'Discover neighbours, services, events and groups around you.',
-                selected: _role == 'resident',
-                onTap: () => setState(() => _role = 'resident'),
+                icon: Icons.work_outline,
+                title: 'Yes, I provide services',
+                subtitle:
+                    'Choose this if you are a home baker, tutor or medical services professional, legal professional etc.',
+                selected: _offersServices,
+                onTap: () => setState(() => _offersServices = !_offersServices),
               ),
               const SizedBox(height: 16),
-              _RoleCard(
-                icon: Icons.work_outline,
-                title: 'Service Provider',
-                subtitle: 'Offer your services and reach people in your neighbourhood.',
-                selected: _role == 'service_provider',
-                onTap: () => setState(() => _role = 'service_provider'),
-              ),
+              Text("If not, just continue: you'll join as a resident. You can offer services later from your profile too.",
+                  style: theme.textTheme.bodyMedium),
               const Spacer(),
               if (_error != null) ...[ErrorBanner(message: _error!), const SizedBox(height: 12)],
               PrimaryButton(label: 'Continue', loading: _loading, onPressed: _continue),

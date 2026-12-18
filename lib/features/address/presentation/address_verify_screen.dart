@@ -9,8 +9,6 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/auth_header.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/primary_button.dart';
-import '../../reference/reference_models.dart';
-import '../../reference/reference_repository.dart';
 import '../data/address_repository.dart';
 import 'widgets/proof_picker.dart';
 
@@ -28,30 +26,12 @@ class _AddressVerifyScreenState extends ConsumerState<AddressVerifyScreen> {
   bool _loading = false;
   String? _error;
   final _descCtrl = TextEditingController();
-  final _refCode = TextEditingController();
-  ReferralSource? _refSource;
 
   @override
   void dispose() {
     _descCtrl.dispose();
-    _refCode.dispose();
     super.dispose();
   }
-
-  InputDecoration _refDecoration(String hint) => InputDecoration(
-        hintText: hint,
-        filled: true,
-        fillColor: AppColors.surface,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.border),
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.border),
-        ),
-      );
 
   /// Lets the user pick the source: camera capture or a file from the device
   /// (with a crop/rotate step for images, shared with the rest of the app).
@@ -74,15 +54,12 @@ class _AddressVerifyScreenState extends ConsumerState<AddressVerifyScreen> {
     });
   }
 
-  void _continueAfterAddress() {
-    // Next: choose Resident vs Service Provider (per PRD).
-    context.go(Routes.roleSelection);
-  }
+  // Next: the referral step (its own screen since the 2026-12-18 sign-up changes).
+  void _continueAfterAddress() => context.go(Routes.referral);
 
   Future<void> _submit() async {
-    final hasReferral = _refSource != null || _refCode.text.trim().isNotEmpty;
-    if (_fileBytes == null && !hasReferral) {
-      setState(() => _error = 'Add a proof or a referral, or skip for now');
+    if (_fileBytes == null) {
+      setState(() => _error = 'Choose a proof to upload, or skip for now');
       return;
     }
     setState(() {
@@ -90,20 +67,12 @@ class _AddressVerifyScreenState extends ConsumerState<AddressVerifyScreen> {
       _error = null;
     });
     try {
-      if (_fileBytes != null) {
-        await ref.read(addressRepositoryProvider).uploadProof(
-              bytes: _fileBytes!,
-              filename: _fileName!,
-              docType: _docType,
-              description: _docType == 'other' ? _descCtrl.text : null,
-            );
-      }
-      if (hasReferral) {
-        await ref.read(addressRepositoryProvider).setReferral(
-              referralCode: _refCode.text.trim().isEmpty ? null : _refCode.text.trim(),
-              referralSourceId: _refSource?.id,
-            );
-      }
+      await ref.read(addressRepositoryProvider).uploadProof(
+            bytes: _fileBytes!,
+            filename: _fileName!,
+            docType: _docType,
+            description: _docType == 'other' ? _descCtrl.text : null,
+          );
       _continueAfterAddress();
     } catch (e) {
       setState(() => _error = e.toString());
@@ -114,7 +83,6 @@ class _AddressVerifyScreenState extends ConsumerState<AddressVerifyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final sources = ref.watch(referralSourcesProvider).asData?.value ?? const <ReferralSource>[];
     return Scaffold(
       backgroundColor: AppColors.background,
       body: Column(
@@ -140,7 +108,7 @@ class _AddressVerifyScreenState extends ConsumerState<AddressVerifyScreen> {
                   const SizedBox(height: 20),
                   _ProofCard(
                     icon: Icons.badge_outlined,
-                    title: 'Utility Bills',
+                    title: 'Upload Utility bills',
                     subtitle: 'Electricity Bill, Water Bill, Landline Bill, Internet Bill, etc.',
                     selected: _fileBytes != null && _docType == 'utility_bill',
                     onTap: () => _choose('utility_bill'),
@@ -148,7 +116,7 @@ class _AddressVerifyScreenState extends ConsumerState<AddressVerifyScreen> {
                   const SizedBox(height: 16),
                   _ProofCard(
                     icon: Icons.badge_outlined,
-                    title: 'Any Other Proof',
+                    title: 'Upload any other address proof',
                     subtitle: 'Any other legitimate proof to help us verify your address.',
                     selected: _fileBytes != null && _docType == 'other',
                     onTap: () => _choose('other'),
@@ -184,41 +152,6 @@ class _AddressVerifyScreenState extends ConsumerState<AddressVerifyScreen> {
                     ),
                   ],
 
-                  // ── Referral (moved here from sign-up) ──
-                  if (sources.isNotEmpty) ...[
-                    const SizedBox(height: 24),
-                    DropdownButtonFormField<ReferralSource>(
-                      initialValue: _refSource,
-                      isExpanded: true,
-                      decoration: _refDecoration('How did you hear about us? (optional)'),
-                      items: sources.map((s) => DropdownMenuItem(value: s, child: Text(s.label))).toList(),
-                      onChanged: (v) => setState(() => _refSource = v),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: AppColors.primarySurface,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Got a referral code?',
-                            style: TextStyle(fontWeight: FontWeight.w500, fontSize: 16, color: AppColors.ink)),
-                        const SizedBox(height: 4),
-                        const Text('This will help us verify your profile faster',
-                            style: TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.w500)),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _refCode,
-                          decoration: _refDecoration('Enter Referral code'),
-                        ),
-                      ],
-                    ),
-                  ),
-
                   if (_error != null) ...[const SizedBox(height: 16), ErrorBanner(message: _error!)],
                   const SizedBox(height: 28),
                   PrimaryButton(label: 'Submit now', loading: _loading, onPressed: _submit),
@@ -230,6 +163,8 @@ class _AddressVerifyScreenState extends ConsumerState<AddressVerifyScreen> {
                           style: TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.w600)),
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  const ProofPrivacyNote(),
                 ],
               ),
             ),

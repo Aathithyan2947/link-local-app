@@ -178,6 +178,16 @@ class AddressRepository {
     }
   }
 
+  /// Sign-up's "Skip for now" on the address step: the member's city alone, so Home and lists
+  /// work for that city until they add their address (refused once they have one).
+  Future<void> setCity(int cityId) async {
+    try {
+      await _dio.post('/addresses/city', data: {'cityId': cityId});
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
   /// Records how the member heard about us + who referred them (member ID / referral code).
   /// Throws with a clear message if the referral code is invalid.
   Future<void> setReferral({String? referralCode, int? referralSourceId}) async {

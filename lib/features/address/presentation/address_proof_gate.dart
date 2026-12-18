@@ -11,6 +11,7 @@ import '../../auth/application/auth_controller.dart';
 import '../../auth/data/auth_models.dart';
 import '../data/address_models.dart';
 import '../data/address_repository.dart';
+import 'address_capture_screen.dart';
 import 'address_proof_screen.dart';
 
 /// Ordering, joining, posting, creating, reviewing, liking and commenting need an address proof
@@ -100,21 +101,37 @@ bool handleAddressProofError(BuildContext context, Object error, {required Strin
   return true;
 }
 
-/// The popup; "Upload address proof" opens the upload screen.
+/// The popup; "Upload address proof" opens the upload screen. A member who skipped the
+/// address at sign-up is asked for the address first, which then goes on to the proof.
 Future<void> showAddressProofRequired(BuildContext context, {required String action}) async {
-  final upload = await showDialog<bool>(
+  final noAddress = _skippedAddress(context);
+  final go = await showDialog<bool>(
     context: context,
-    builder: (_) => AddressProofRequiredDialog(action: action),
+    builder: (_) => AddressProofRequiredDialog(action: action, noAddress: noAddress),
   );
-  if (upload == true && context.mounted) {
-    await context.pushPage(MaterialPageRoute(builder: (_) => const AddressProofScreen()));
+  if (go == true && context.mounted) {
+    await context.pushPage(MaterialPageRoute(
+      builder: (_) => noAddress ? const AddressCaptureScreen(editing: true) : const AddressProofScreen(),
+    ));
   }
 }
 
-/// "Address proof mandatory" — the Figma popup.
+/// Whether the signed-in member has only a city (address skipped at sign-up). False outside the
+/// app's ProviderScope, where there's no member to ask about.
+bool _skippedAddress(BuildContext context) {
+  try {
+    return ProviderScope.containerOf(context, listen: false).read(authControllerProvider).user?.hasAddress == false;
+  } on StateError {
+    return false;
+  }
+}
+
+/// "Address proof mandatory" — the Figma popup. [noAddress]: "Add your address" instead, for a
+/// member who skipped the address at sign-up.
 class AddressProofRequiredDialog extends StatelessWidget {
-  const AddressProofRequiredDialog({super.key, required this.action});
+  const AddressProofRequiredDialog({super.key, required this.action, this.noAddress = false});
   final String action;
+  final bool noAddress;
 
   @override
   Widget build(BuildContext context) {
@@ -134,21 +151,24 @@ class AddressProofRequiredDialog extends StatelessWidget {
               child: const Icon(Icons.location_on, size: 42, color: AppColors.primary),
             ),
             const SizedBox(height: 20),
-            const Text(
-              'Address proof mandatory',
+            Text(
+              noAddress ? 'Add your address' : 'Address proof mandatory',
               textAlign: TextAlign.center,
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 20, color: AppColors.ink),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 20, color: AppColors.ink),
             ),
             const SizedBox(height: 14),
             Text(
-              'Upload your address proof to $action.',
+              noAddress ? 'Add your address and its proof to $action.' : 'Upload your address proof to $action.',
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 15, height: 1.45, color: AppColors.textPrimary),
             ),
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
-              child: PrimaryButton(label: 'Upload address proof', onPressed: () => Navigator.pop(context, true)),
+              child: PrimaryButton(
+                label: noAddress ? 'Add your address' : 'Upload address proof',
+                onPressed: () => Navigator.pop(context, true),
+              ),
             ),
             const SizedBox(height: 4),
             TextButton(

@@ -63,6 +63,7 @@ class _Server implements AuthRepository {
     String userType = 'resident',
     String? referralCode,
     int? referralSourceId,
+    String? otp,
   }) async =>
       AuthResult(user: account, accessToken: 'a', refreshToken: 'r');
   @override
@@ -152,7 +153,7 @@ void main() {
       final unfinished = _signedIn(_me(serviceTypeCount: 0), signupUnfinished: true);
       expect(unfinishedSignupRedirect(unfinished, Routes.splash), Routes.roleSelection);
       expect(unfinishedSignupRedirect(unfinished, Routes.home), Routes.roleSelection);
-      for (final step in [Routes.verifyAddress, Routes.roleSelection, Routes.serviceCategory]) {
+      for (final step in [Routes.verifyAddress, Routes.referral, Routes.roleSelection, Routes.serviceCategory]) {
         expect(unfinishedSignupRedirect(unfinished, step), isNull, reason: '$step is part of finishing sign-up');
       }
     });
@@ -201,6 +202,31 @@ void main() {
 
   testWidgets('BUG-095: someone who quit before picking a role opens the app on the role step', (tester) async {
     await _openApp(tester, _signedIn(_me(serviceTypeCount: 0), signupUnfinished: true));
+    expect(find.byType(RoleSelectionScreen), findsOneWidget);
+  });
+
+  test('a member who skipped the address has a city, which finishes the address step', () {
+    final cityOnly = AppUser.fromJson({
+      'id': 5,
+      'userType': 'resident',
+      'city': {'id': 1, 'name': 'Thane'},
+      'profile': {'name': 'Asha', 'address': null},
+    });
+    expect(cityOnly.hasAddress, isFalse);
+    expect(cityOnly.hasCity, isTrue);
+    expect(cityOnly.city, 'Thane');
+    expect(_me().hasCity, isTrue, reason: 'an address counts, from an older backend too');
+    expect(_me(withAddress: false).hasCity, isFalse, reason: 'neither: back to the address step');
+  });
+
+  testWidgets('a member who skipped the address resumes at the role step, not the address step', (tester) async {
+    final cityOnly = AppUser.fromJson({
+      'id': 5,
+      'userType': 'resident',
+      'city': {'id': 1, 'name': 'Thane'},
+      'profile': {'name': 'Asha', 'address': null, 'serviceTypeCount': 0},
+    });
+    await _openApp(tester, _signedIn(cityOnly, signupUnfinished: true));
     expect(find.byType(RoleSelectionScreen), findsOneWidget);
   });
 }

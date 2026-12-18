@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../address/data/address_repository.dart';
+import '../../address/presentation/address_capture_screen.dart';
 import '../../address/presentation/address_proof_screen.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../discovery/discovery_repository.dart';
@@ -188,6 +189,8 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
     // `.value`: the dismissal reloads with every proof status refresh (it's per address);
     // keep the last answer meanwhile so the reminder doesn't blink.
     final reminderDismissed = unverified ? ref.watch(docReminderDismissedProvider).value ?? true : true;
+    // Skipped the address at sign-up (city only): ask for it, not dismissible, ahead of the proof.
+    final showAddAddress = user != null && !user.hasAddress;
     final showDocReminder = proof != null &&
         proof.hasAddress &&
         !reminderDismissed &&
@@ -261,7 +264,10 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                 const _ProfileCompletionBanner()
               else if (showCongratsBanner)
                 const _ProfileCongratsBanner(),
-              if (showDocReminder) _DocReminderBanner(rejected: proof.status == 'rejected'),
+              if (showAddAddress)
+                const _AddAddressBanner()
+              else if (showDocReminder)
+                _DocReminderBanner(rejected: proof.status == 'rejected'),
               _SectionHeader('Service provider in', '${spOverride?.label ?? place}(${spSection.total})',
                   dropdown: true, onTap: () => _pickSectionArea(spSectionAreaProvider)),
               if (spSection.items.isNotEmpty) ...[
@@ -879,6 +885,7 @@ class _SpCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                  if (sp.servesYou) ...[const SizedBox(height: 5), const ServesYourAreaTag()],
                   const SizedBox(height: 6),
                   // Location and the CTA share the last line — "View Profile" was previously
                   // a full-height column of its own, which left it floating beside the card.
@@ -1335,6 +1342,44 @@ class _ErrorView extends StatelessWidget {
             const SizedBox(height: 20),
             OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── "Add your address" (skipped at sign-up) ──────────────────
+/// Same strip as the proof reminder, for a member with only a city: opens the address screen,
+/// which goes on to the proof upload once it's saved.
+class _AddAddressBanner extends ConsumerWidget {
+  const _AddAddressBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      child: Material(
+        color: const Color(0xFFFDF6DD),
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => context.pushPage(MaterialPageRoute(builder: (_) => const AddressCaptureScreen(editing: true))),
+          child: const Padding(
+            padding: EdgeInsets.fromLTRB(14, 12, 12, 12),
+            child: Row(
+              children: [
+                Icon(Icons.home_outlined, color: AppColors.warning, size: 22),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Add your address to connect with your neighbours',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: AppColors.textPrimary),
+                  ),
+                ),
+                Icon(Icons.chevron_right, color: AppColors.textPrimary, size: 22),
+              ],
+            ),
+          ),
         ),
       ),
     );

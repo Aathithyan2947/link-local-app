@@ -125,7 +125,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                   ),
                   const SizedBox(height: 4),
                   AuthHeading(
-                    title: 'Enter OTP to Continue',
+                    title: 'Enter OTP',
                     highlight: 'OTP',
                     subtitle: widget.args.mobile != null
                         ? 'Enter the 6-digit code sent to ${widget.args.mobile}'

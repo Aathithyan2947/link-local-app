@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 
-/// "Link Local" wordmark with a location-pin glyph.
+/// "Link Local" wordmark with the app logo (Figma "Frame 46", assets/branding/).
 class AppLogo extends StatelessWidget {
   const AppLogo({super.key, this.size = 28, this.color});
 
@@ -14,14 +14,7 @@ class AppLogo extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-            gradient: AppColors.brandGradient,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(Icons.location_on_rounded, color: Colors.white, size: size * 0.7),
-        ),
+        Image.asset('assets/branding/linklocal_logo.png', width: size * 1.4, height: size * 1.4),
         const SizedBox(width: 8),
         RichText(
           text: TextSpan(

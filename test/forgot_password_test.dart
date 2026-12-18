@@ -107,12 +107,21 @@ Future<void> _tap(WidgetTester tester, String label) async {
 
 void main() {
   test('BUG-066: the password policy matches the server, message for message', () {
-    expect(PasswordRules.error('Ab1!'), 'Password must be at least 8 characters');
-    expect(PasswordRules.error('password1!'), 'Password must include an uppercase letter');
-    expect(PasswordRules.error('PASSWORD1!'), 'Password must include a lowercase letter');
-    expect(PasswordRules.error('Password!!'), 'Password must include a number');
-    expect(PasswordRules.error('Password12'), 'Password must include a special character');
+    expect(PasswordRules.error('Ab1!'), 'Password needs 8+ characters');
+    expect(PasswordRules.error('password1!'), 'Password needs an uppercase letter');
+    expect(PasswordRules.error('PASSWORD1!'), 'Password needs a lowercase letter');
+    expect(PasswordRules.error('Password!!'), 'Password needs a number');
+    expect(PasswordRules.error('Password12'), 'Password needs a symbol');
     expect(PasswordRules.error('Passw0rd!'), isNull);
+    expect(PasswordRules.error('A' * 73), 'Password can be at most 72 characters');
+  });
+
+  test('everything a password is missing is named at once, not one rule at a time', () {
+    expect(PasswordRules.error('abc'), 'Password needs 8+ characters, an uppercase letter, a number and a symbol');
+    expect(PasswordRules.error('abcdefgh'), 'Password needs an uppercase letter, a number and a symbol');
+    expect(PasswordRules.error('Abcdefgh1'), 'Password needs a symbol');
+    expect(PasswordRules.error(''), 'Password needs 8+ characters, an uppercase letter, a lowercase letter, a number and a symbol');
+    expect(PasswordRules.hint, 'Use 8+ characters with uppercase and lowercase letters, a number, and a symbol');
   });
 
   group('BUG-066: Forgot password', () {
@@ -128,12 +137,15 @@ void main() {
           reason: 'the email typed on Login carries over');
       await _tap(tester, 'Send code');
       expect(server.requests, ['asha@example.com']);
-      expect(find.text('Dev code: 482913'), findsOneWidget, reason: 'testing builds show the code, as for OTP sign-in');
+      // Even a server that answers with the code (local testing) doesn't get it shown or filled in.
+      expect(find.textContaining('482913'), findsNothing, reason: 'the code comes from the email only');
+      expect(tester.widget<TextField>(_field('Enter 6-digit code')).controller!.text, isEmpty);
+      await tester.enterText(_field('Enter 6-digit code'), '482913');
 
       await tester.enterText(_field('New password'), 'password1!');
       await tester.enterText(_field('Confirm new password'), 'password1!');
       await _tap(tester, 'Reset password');
-      expect(find.text('Password must include an uppercase letter'), findsOneWidget);
+      expect(find.text('Password needs an uppercase letter'), findsOneWidget);
       expect(server.resets, isEmpty);
 
       await tester.enterText(_field('New password'), 'Passw0rd!');
@@ -194,7 +206,7 @@ void main() {
       await tester.enterText(_field('Enter new password'), 'abcdef');
       await tester.enterText(_field('Confirm new password'), 'abcdef');
       await _tap(tester, 'Confirm');
-      expect(find.text('Password must be at least 8 characters'), findsOneWidget);
+      expect(find.text('Password needs 8+ characters, an uppercase letter, a number and a symbol'), findsOneWidget);
       expect(profile.changes, 0);
     });
   });
@@ -229,7 +241,10 @@ void main() {
 
       await tester.enterText(_field('Enter your Email'), '98765');
       await tester.pump();
-      expect(emailError(tester), isNull, reason: 'editing the field clears it');
+      expect(emailError(tester), 'Enter a valid email address', reason: 're-checked as you type, still not an email');
+      await tester.enterText(_field('Enter your Email'), 'asha@example.com');
+      await tester.pump();
+      expect(emailError(tester), isNull, reason: 'cleared as soon as it is a valid email');
     });
 
     testWidgets('a valid email is sent; a server email message lands under the field', (tester) async {

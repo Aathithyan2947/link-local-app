@@ -17,6 +17,7 @@ class AuthRepository {
     String userType = 'resident',
     String? referralCode,
     int? referralSourceId,
+    String? otp,
   }) async {
     try {
       final res = await _dio.post('/auth/register', data: {
@@ -27,6 +28,7 @@ class AuthRepository {
         'userType': userType,
         if (referralCode != null && referralCode.isNotEmpty) 'referralCode': referralCode,
         'referralSourceId': ?referralSourceId,
+        'otp': ?otp,
       });
       return AuthResult.fromJson(res.data['data'] as Map<String, dynamic>);
     } on DioException catch (e) {
@@ -55,7 +57,8 @@ class AuthRepository {
     }
   }
 
-  /// Requests an OTP. Returns the dev OTP (only in dev) for convenience.
+  /// Requests an OTP. Returns the code where it isn't really delivered (mobile codes, until
+  /// there's an SMS provider); emailed codes never come back.
   Future<String?> requestOtp({
     String? mobile,
     String? email,
@@ -102,7 +105,7 @@ class AuthRepository {
 
   /// Sends a code for setting a new password to the account with this email (BUG-066; email
   /// only since BUG-106). The server answers the same whether or not one exists. Returns the
-  /// code where OTPs are exposed for testing.
+  /// code only from servers that don't really send email (local testing).
   Future<String?> requestPasswordReset(String identifier) async {
     try {
       final res = await _dio.post('/auth/password/forgot', data: {'identifier': identifier});

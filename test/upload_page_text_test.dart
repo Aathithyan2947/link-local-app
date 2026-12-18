@@ -4,14 +4,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:link_local/core/theme/app_theme.dart';
 import 'package:link_local/features/address/presentation/address_verify_screen.dart';
 import 'package:link_local/features/reference/reference_repository.dart';
+import 'package:link_local/features/referrals/presentation/signup_referral_screen.dart';
 
-Future<void> _pump(WidgetTester tester) async {
+Future<void> _pump(WidgetTester tester, [Widget screen = const AddressVerifyScreen()]) async {
   tester.view.physicalSize = const Size(1800, 4000);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(ProviderScope(
     overrides: [referralSourcesProvider.overrideWith((ref) async => const [])],
-    child: MaterialApp(theme: AppTheme.light, home: const AddressVerifyScreen()),
+    child: MaterialApp(theme: AppTheme.light, home: screen),
   ));
   await tester.pumpAndSettle();
 }
@@ -32,6 +33,8 @@ void main() {
       expect(upload.fontSize, 14);
       expect(upload.fontWeight, FontWeight.w500);
 
+      // The referral moved to its own sign-up step (2026-12-18), with the same text.
+      await _pump(tester, const SignupReferralScreen());
       final referral = _style(tester, 'Got a referral code?');
       expect(referral.fontSize, 16);
       expect(referral.fontWeight, FontWeight.w500);

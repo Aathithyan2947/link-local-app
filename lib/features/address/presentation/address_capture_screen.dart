@@ -8,6 +8,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../core/location/location_models.dart';
 import '../../../core/location/place_session_token.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/validation/locality_rules.dart';
 import '../../../core/location/location_providers.dart';
 import '../../../core/router/app_router.dart';
@@ -90,6 +91,7 @@ class _AddressCaptureScreenState extends ConsumerState<AddressCaptureScreen> {
   final Map<String, TextEditingController> _fieldCtrls = {};
   final Map<String, String> _prefill = {};
   bool _fieldsLoading = false;
+  bool _skipping = false;
   bool _locating = false;
 
   Timer? _debounce;
@@ -134,7 +136,8 @@ class _AddressCaptureScreenState extends ConsumerState<AddressCaptureScreen> {
     try {
       await ref.read(citiesProvider.future);
       final profile = await ref.read(myProfileProvider.future);
-      _originalCityId = profile.cityId;
+      // No address yet (skipped at sign-up): the city they picked then.
+      _originalCityId = profile.cityId ?? ref.read(authControllerProvider).user?.cityId;
       final city = _cityById(profile.cityId);
       if (city == null || !mounted || _city != null) return;
       setState(() {
@@ -728,6 +731,43 @@ class _AddressCaptureScreenState extends ConsumerState<AddressCaptureScreen> {
     );
   }
 
+  /// Sign-up's "Skip for now": only the city for now. The address can be added later (Home asks
+  /// for it, and so does anything that needs it); there's nothing to prove yet, so sign-up goes
+  /// on to the referral step.
+  Future<void> _skip() async {
+    final city = _city;
+    if (city == null) {
+      setState(() => _error = 'Select your city first');
+      return;
+    }
+    final skip = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Skip your address for now?'),
+        content: Text('You can browse ${city.name} right away. To post, join groups or events, order or '
+            "review, you'll need to add your address and its proof."),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Add address')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Skip for now')),
+        ],
+      ),
+    );
+    if (skip != true || !mounted) return;
+    setState(() {
+      _skipping = true;
+      _error = null;
+    });
+    try {
+      await ref.read(addressRepositoryProvider).setCity(city.id);
+      await ref.read(authControllerProvider.notifier).refreshUser();
+      if (mounted) context.go(Routes.referral);
+    } catch (e) {
+      if (mounted) setState(() => _error = ApiException.from(e).message);
+    } finally {
+      if (mounted) setState(() => _skipping = false);
+    }
+  }
+
   Future<void> _next() async {
     if (_city == null) {
       setState(() => _error = 'Please select your city');
@@ -1075,7 +1115,19 @@ class _AddressCaptureScreenState extends ConsumerState<AddressCaptureScreen> {
                   ],
                   if (_error != null) ...[const SizedBox(height: 14), ErrorBanner(message: _error!)],
                   const SizedBox(height: 20),
-                  PrimaryButton(label: 'Next', loading: _fieldsLoading, onPressed: _next),
+                  PrimaryButton(label: 'Next', loading: _fieldsLoading, onPressed: _skipping ? null : _next),
+                  if (!widget.editing) ...[
+                    const SizedBox(height: 8),
+                    Center(
+                      child: TextButton(
+                        onPressed: _skipping || _fieldsLoading ? null : _skip,
+                        child: _skipping
+                            ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Text('Skip for now',
+                                style: TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.w600)),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

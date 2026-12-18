@@ -33,6 +33,7 @@ class _FakeAuth extends AuthController {
     String userType = 'resident',
     String? referralCode,
     int? referralSourceId,
+    String? otp,
   }) async {
     registrations++;
     throw failWith;
@@ -139,7 +140,9 @@ void main() {
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
-      expect(_FakeAuth.registrations, 1);
+      // The name is checked when the sign-up code is requested, before anything is emailed.
+      expect(_FakeAuth.otpRequests, 1);
+      expect(_FakeAuth.registrations, 0);
       expect(find.text('Name can be at most 100 characters'), findsOneWidget);
       expect(find.byType(ErrorBanner), findsNothing);
     });

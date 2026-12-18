@@ -9,6 +9,7 @@ import '../../../core/widgets/primary_button.dart';
 import '../../auth/application/auth_controller.dart';
 import '../data/address_models.dart';
 import '../data/address_repository.dart';
+import 'address_capture_screen.dart';
 import 'widgets/proof_picker.dart';
 
 class AddressProofScreen extends ConsumerStatefulWidget {
@@ -87,11 +88,24 @@ class _AddressProofScreenState extends ConsumerState<AddressProofScreen> {
         error: (e, _) => Center(child: Text('$e')),
         data: (info) {
           if (!info.hasAddress) {
-            return const Center(
+            // Skipped at sign-up: the address screen goes on to the proof once it's saved.
+            return Center(
               child: Padding(
-                padding: EdgeInsets.all(32),
-                child: Text('Add your address first, then you can upload its proof here.',
-                    textAlign: TextAlign.center),
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Add your address first, then you can upload its proof here.',
+                        textAlign: TextAlign.center),
+                    const SizedBox(height: 20),
+                    PrimaryButton(
+                      label: 'Add your address',
+                      onPressed: () => Navigator.of(context).pushReplacement(
+                        MaterialPageRoute(builder: (_) => const AddressCaptureScreen(editing: true)),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             );
           }
@@ -111,7 +125,7 @@ class _AddressProofScreenState extends ConsumerState<AddressProofScreen> {
                 const SizedBox(height: 16),
                 ProofTypeCard(
                   icon: Icons.badge_outlined,
-                  title: 'Utility Bills',
+                  title: 'Upload Utility bills',
                   subtitle: 'Electricity Bill, Water Bill, Landline Bill, Internet Bill, etc.',
                   selected: _fileBytes != null && _docType == 'utility_bill',
                   onTap: () => _pick('utility_bill'),
@@ -119,7 +133,7 @@ class _AddressProofScreenState extends ConsumerState<AddressProofScreen> {
                 const SizedBox(height: 14),
                 ProofTypeCard(
                   icon: Icons.badge_outlined,
-                  title: 'Any Other Proof',
+                  title: 'Upload any other address proof',
                   subtitle: 'Any other legitimate proof to help us verify your address.',
                   selected: _fileBytes != null && _docType == 'other',
                   onTap: () => _pick('other'),
@@ -158,6 +172,8 @@ class _AddressProofScreenState extends ConsumerState<AddressProofScreen> {
                   loading: _loading,
                   onPressed: _submit,
                 ),
+                const SizedBox(height: 16),
+                const ProofPrivacyNote(),
               ],
             ],
           );

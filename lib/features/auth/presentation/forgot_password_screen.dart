@@ -33,7 +33,6 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
   bool _codeSent = false;
   bool _loading = false;
-  String? _devOtp;
   String? _error;
   String? _identifierError;
   String? _codeError;
@@ -61,13 +60,10 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     if (problem != null) return;
     setState(() => _loading = true);
     try {
-      final devOtp = await ref.read(authRepositoryProvider).requestPasswordReset(id);
+      // The code is typed from the email; it's never filled in.
+      await ref.read(authRepositoryProvider).requestPasswordReset(id);
       if (!mounted) return;
-      setState(() {
-        _codeSent = true;
-        _devOtp = devOtp;
-        if (devOtp != null) _code.text = devOtp; // testing builds only, like sign-in OTPs
-      });
+      setState(() => _codeSent = true);
     } catch (e) {
       if (!mounted) return;
       final err = ApiException.from(e);
@@ -203,10 +199,6 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           errorText: _codeError,
         ),
-        if (_devOtp != null) ...[
-          const SizedBox(height: 8),
-          Text('Dev code: $_devOtp', style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
-        ],
         const SizedBox(height: 20),
         const Text('Create a new password', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
         const SizedBox(height: 4),

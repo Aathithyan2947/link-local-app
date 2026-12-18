@@ -12,6 +12,7 @@ class AppUser {
     this.hasAddress = false,
     this.hasServices,
     this.city,
+    this.cityId,
   });
 
   final int id;
@@ -29,13 +30,22 @@ class AppUser {
   final bool? hasServices;
   final String? city;
 
+  /// The member's city: their address's, or the one picked when they skipped the address at
+  /// sign-up (then [hasAddress] is false).
+  final int? cityId;
+
   bool get isServiceProvider => userType == 'service_provider';
+
+  /// Sign-up's address step is done: an address, or at least a city.
+  bool get hasCity => hasAddress || cityId != null;
 
   factory AppUser.fromJson(Map<String, dynamic> json) {
     final profile = json['profile'] as Map<String, dynamic>?;
     final address = profile?['address'] as Map<String, dynamic>?;
     final area = address?['area'] as Map<String, dynamic>?;
-    final city = area?['city'] as Map<String, dynamic>?;
+    // `city` (top level) is the address's city or, without an address, the one picked at
+    // sign-up; older backends only send the address's.
+    final city = json['city'] as Map<String, dynamic>? ?? area?['city'] as Map<String, dynamic>?;
     return AppUser(
       id: json['id'] as int,
       userType: json['userType'] as String? ?? 'resident',
@@ -51,6 +61,7 @@ class AppUser {
         _ => null,
       },
       city: city?['name'] as String?,
+      cityId: city?['id'] as int?,
     );
   }
 }

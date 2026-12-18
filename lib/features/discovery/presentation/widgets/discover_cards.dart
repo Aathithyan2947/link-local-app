@@ -363,6 +363,7 @@ class SpCard extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+                      if (sp.servesYou) ...[const SizedBox(height: 6), const ServesYourAreaTag()],
                     ],
                   ),
                 ),
@@ -374,6 +375,28 @@ class SpCard extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Marks a provider who serves the viewer's area or pincode (they're listed first).
+class ServesYourAreaTag extends StatelessWidget {
+  const ServesYourAreaTag({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: AppColors.primarySurface, borderRadius: BorderRadius.circular(20)),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.place, size: 13, color: AppColors.primary),
+          SizedBox(width: 4),
+          Text('Serves your area',
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.primary)),
+        ],
       ),
     );
   }

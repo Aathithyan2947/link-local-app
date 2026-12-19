@@ -260,6 +260,8 @@ class _Band extends StatelessWidget {
 /// Every service under the name, not just the first (BUG-099). The owner also sees the ones
 /// waiting for admin approval, and a prompt when there are none.
 String? _servicesLine(ServiceProviderDetail sp, bool isOwner) {
+  // A resident's services are kept when they stop offering them, but aren't shown.
+  if (!sp.isServiceProvider) return null;
   final names = [
     ...sp.services,
     if (isOwner) ...sp.pendingServices.map((n) => '$n (awaiting approval)'),
@@ -480,6 +482,26 @@ class _ProfileHeaderState extends ConsumerState<_ProfileHeader> {
                               )),
                             ),
                         ],
+                      ),
+                    ],
+                    if (isOwner && !sp.isServiceProvider) ...[
+                      const SizedBox(height: 4),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => context.pushPage(MaterialPageRoute(
+                          builder: (_) => const ServiceCategoryScreen(becomeProvider: true),
+                        )),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text('Offer your services',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600, fontSize: 14)),
+                            ),
+                            Icon(Icons.chevron_right, size: 18, color: AppColors.primary),
+                          ],
+                        ),
                       ),
                     ],
                     if (sp.locationLabel != null || isOwner) ...[

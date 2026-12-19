@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/error_banner.dart';
@@ -21,9 +22,14 @@ import 'category_fields_form_screen.dart';
 const kCustomServiceMaxLength = 60;
 
 /// Picks the one service a provider offers (BUG-077/107, Figma "Frame 11"): the sign-up step,
-/// or My Service ([editing]).
+/// My Service ([editing]), or a resident starting to offer services ([becomeProvider]).
 class ServiceCategoryScreen extends ConsumerStatefulWidget {
-  const ServiceCategoryScreen({super.key, this.editing = false, this.returnOnChange = false});
+  const ServiceCategoryScreen({
+    super.key,
+    this.editing = false,
+    this.returnOnChange = false,
+    this.becomeProvider = false,
+  });
 
   /// My Service (BUG-096): the current service comes picked, including a typed-in "Other"
   /// still waiting for approval (the list only has approved ones), and Save comes back here
@@ -33,6 +39,10 @@ class ServiceCategoryScreen extends ConsumerStatefulWidget {
   /// Opened from the setup form's Service row: after a change, return `true` to that form
   /// (which reloads with the new service's questions) instead of offering setup here.
   final bool returnOnChange;
+
+  /// "Offer your services" after sign-up: the service is saved first, then the member becomes a
+  /// provider (so nobody is ever a provider without one), then setup is offered as in My Service.
+  final bool becomeProvider;
 
   @override
   ConsumerState<ServiceCategoryScreen> createState() => _ServiceCategoryScreenState();
@@ -124,6 +134,20 @@ class _ServiceCategoryScreenState extends ConsumerState<ServiceCategoryScreen> {
       return;
     }
     final newName = _pickedName(ref.read(serviceCategoriesProvider).asData?.value ?? const []) ?? 'this service';
+    if (widget.becomeProvider) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Start offering $newName?'),
+          content: Text('Neighbours will see you as a $newName provider. You can stop any time from My Service.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Start')),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
     // Switching service is a real change to the profile, so it's confirmed first.
     if (widget.editing && _current != null) {
       final ok = await showDialog<bool>(
@@ -151,9 +175,13 @@ class _ServiceCategoryScreenState extends ConsumerState<ServiceCategoryScreen> {
         // No categoryId: the backend files it under a shared "Other" category for approval.
         customServices: _other ? [{'name': _otherCtrl.text.trim()}] : const [],
       );
-      await ref.read(authControllerProvider.notifier).refreshUser();
+      if (widget.becomeProvider) {
+        await ref.read(authControllerProvider.notifier).setUserType('service_provider');
+      } else {
+        await ref.read(authControllerProvider.notifier).refreshUser();
+      }
       if (!mounted) return;
-      if (!widget.editing) {
+      if (!widget.editing && !widget.becomeProvider) {
         context.go(Routes.verificationHold);
         return;
       }
@@ -205,8 +233,49 @@ class _ServiceCategoryScreenState extends ConsumerState<ServiceCategoryScreen> {
       // The chain ends on the provider's own page, clearing this screen off the stack.
       if (setUp == true) return pushOnboardingStep(context, ref, steps);
     }
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Service updated')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(widget.becomeProvider ? "You're now listed as a $newName provider" : 'Service updated'),
+    ));
     Navigator.pop(context, true);
+  }
+
+  /// My Service: back to resident. Refused while they have open orders or bookings as the
+  /// provider; their service and answers are kept in case they come back.
+  Future<void> _stopOffering() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Stop offering services?'),
+        content: const Text("You'll no longer be listed as a service provider. Your service details "
+            'are kept if you start again.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('Stop offering'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      await ref.read(authControllerProvider.notifier).setUserType('resident');
+      ref.invalidate(myProfileProvider);
+      ref.invalidate(serviceProviderDetailProvider);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text("You've stopped offering services")));
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) setState(() => _error = ApiException.from(e).message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
@@ -216,7 +285,9 @@ class _ServiceCategoryScreenState extends ConsumerState<ServiceCategoryScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.surface,
-      appBar: AppBar(title: Text(widget.editing ? 'My Service' : 'Your Service')),
+      appBar: AppBar(
+        title: Text(widget.becomeProvider ? 'Offer your services' : (widget.editing ? 'My Service' : 'Your Service')),
+      ),
       body: SafeArea(
         child: Column(
           children: [
@@ -268,6 +339,12 @@ class _ServiceCategoryScreenState extends ConsumerState<ServiceCategoryScreen> {
                     loading: _loading,
                     onPressed: _loadingCurrent || !canSave ? null : _continue,
                   ),
+                  if (widget.editing && !widget.returnOnChange)
+                    TextButton(
+                      onPressed: _loading ? null : _stopOffering,
+                      style: TextButton.styleFrom(foregroundColor: AppColors.error),
+                      child: const Text('Stop offering services', style: TextStyle(fontWeight: FontWeight.w600)),
+                    ),
                 ],
               ),
             ),

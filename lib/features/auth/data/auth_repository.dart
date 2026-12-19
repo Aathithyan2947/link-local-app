@@ -123,9 +123,15 @@ class AuthRepository {
     }
   }
 
-  Future<void> setUserType(String userType) async {
+  /// Resident or service provider. [offerServicesLater]: a resident who might offer services
+  /// later (recorded once). A provider with open orders can't go back to resident (409
+  /// OPEN_ORDERS).
+  Future<void> setUserType(String userType, {bool offerServicesLater = false}) async {
     try {
-      await _dio.patch('/profiles/me/user-type', data: {'userType': userType});
+      await _dio.patch('/profiles/me/user-type', data: {
+        'userType': userType,
+        if (offerServicesLater) 'offerServicesLater': true,
+      });
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
     }

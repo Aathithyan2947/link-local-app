@@ -1,3 +1,5 @@
+import '../../../core/time/server_time.dart';
+
 /// Authenticated user (shape returned by /auth/me and /auth/login).
 class AppUser {
   const AppUser({
@@ -13,6 +15,7 @@ class AppUser {
     this.hasServices,
     this.city,
     this.cityId,
+    this.offerServicesLaterAt,
   });
 
   final int id;
@@ -39,6 +42,13 @@ class AppUser {
   /// Sign-up's address step is done: an address, or at least a city.
   bool get hasCity => hasAddress || cityId != null;
 
+  /// When they answered "Maybe later" to offering services at sign-up; kept after they
+  /// become a provider.
+  final DateTime? offerServicesLaterAt;
+
+  /// A resident who said they might offer services later (Home reminds them).
+  bool get mayOfferServicesLater => offerServicesLaterAt != null && !isServiceProvider;
+
   factory AppUser.fromJson(Map<String, dynamic> json) {
     final profile = json['profile'] as Map<String, dynamic>?;
     final address = profile?['address'] as Map<String, dynamic>?;
@@ -62,6 +72,7 @@ class AppUser {
       },
       city: city?['name'] as String?,
       cityId: city?['id'] as int?,
+      offerServicesLaterAt: parseServerTime(json['offerServicesLaterAt']),
     );
   }
 }

@@ -124,7 +124,11 @@ class ProfileTab extends ConsumerWidget {
               // Add or remove services after sign-up (BUG-096).
               if (user?.isServiceProvider == true)
                 _MenuItem(Icons.handyman_outlined, 'My Service',
-                    () => context.pushPage(MaterialPageRoute(builder: (_) => const ServiceCategoryScreen(editing: true)))),
+                    () => context.pushPage(MaterialPageRoute(builder: (_) => const ServiceCategoryScreen(editing: true))))
+              else if (user != null)
+                // A resident starting to offer services (the sign-up step promises it's here).
+                _MenuItem(Icons.handyman_outlined, 'Offer your services',
+                    () => context.pushPage(MaterialPageRoute(builder: (_) => const ServiceCategoryScreen(becomeProvider: true)))),
               _MenuItem(Icons.account_circle_outlined, 'My Profile', () => _openMyProfile(context, ref)),
             ]),
             if (shopSettingsItems.isNotEmpty) _Section('My Shop Settings', shopSettingsItems),

@@ -71,15 +71,29 @@ class _PushHostState extends ConsumerState<PushHost> {
     await ref.read(pushRegistrarProvider).register();
   }
 
-  /// Waits (up to 15 s) until a signed-in member is on the home screen.
+  /// Waits until a signed-in member is on the home screen, however long that takes: a new
+  /// member signs in at the code step and only reaches Home after the address, referral and
+  /// role steps (it used to give up after 15 s, so they were never asked about notifications).
+  /// False once they sign out.
   Future<bool> _waitForHome() async {
-    for (var i = 0; i < 60; i++) {
-      if (!mounted || !_signedIn) return false;
-      final at = ref.read(routerProvider).routeInformationProvider.value.uri.path;
-      if (at == Routes.home && rootNavigatorKey.currentContext != null) return true;
-      await Future<void>.delayed(const Duration(milliseconds: 250));
+    final routes = ref.read(routerProvider).routeInformationProvider;
+    final done = Completer<bool>();
+    void check() {
+      if (done.isCompleted) return;
+      if (!mounted || !_signedIn) return done.complete(false);
+      if (routes.value.uri.path != Routes.home) return;
+      // Home is the route, but its navigator may not have built yet.
+      if (rootNavigatorKey.currentContext != null) return done.complete(true);
+      WidgetsBinding.instance.addPostFrameCallback((_) => check());
     }
-    return false;
+
+    routes.addListener(check);
+    check();
+    try {
+      return await done.future;
+    } finally {
+      routes.removeListener(check);
+    }
   }
 
   void _refreshInbox() {

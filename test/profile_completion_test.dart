@@ -133,6 +133,7 @@ void main() {
       final meter = tester.getTopLeft(find.text('Profile 67% complete')).dy;
       expect(meter, greaterThan(tester.getTopLeft(find.text('Edit')).dy), reason: 'below the user card');
       expect(meter, lessThan(tester.getTopLeft(find.text('My Shop')).dy), reason: 'above My Shop');
+      expect(find.text('Offer your services'), findsNothing, reason: 'a provider has My Service instead');
     });
 
     testWidgets('at 100% it stays, saying the profile is complete', (tester) async {
@@ -253,6 +254,8 @@ void main() {
         await tester.pump(const Duration(milliseconds: 400));
         await tester.pumpAndSettle();
         expect(find.text('Profile 33% complete'), findsOneWidget);
+        expect(find.text('Offer your services'), findsOneWidget, reason: 'a resident can start offering services here');
+        expect(find.text('My Service'), findsNothing);
 
         await tester.fling(find.byType(SingleChildScrollView), const Offset(0, -3000), 3000);
         await tester.pumpAndSettle();

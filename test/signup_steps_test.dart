@@ -45,7 +45,7 @@ class _Auth extends AuthController {
       );
 
   @override
-  Future<void> setUserType(String userType) async => roles.add(userType);
+  Future<void> setUserType(String userType, {bool offerServicesLater = false}) async => roles.add(userType);
 }
 
 /// [start] inside a router with the sign-up steps after it as placeholders, so a step's

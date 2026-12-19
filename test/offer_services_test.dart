@@ -10,6 +10,7 @@ import 'package:link_local/core/network/api_exception.dart';
 import 'package:link_local/core/network/dio_client.dart';
 import 'package:link_local/core/router/app_router.dart';
 import 'package:link_local/core/theme/app_theme.dart';
+import 'package:link_local/core/widgets/primary_button.dart';
 import 'package:link_local/features/auth/application/auth_controller.dart';
 import 'package:link_local/features/auth/data/auth_models.dart';
 import 'package:link_local/features/auth/presentation/role_selection_screen.dart';
@@ -38,9 +39,9 @@ class _Auth extends AuthController {
       );
 
   @override
-  Future<void> setUserType(String userType, {bool offerServicesLater = false}) async {
+  Future<void> setUserType(String userType) async {
     if (userType == 'resident' && stopError != null) throw stopError!;
-    _log.add('role:$userType${offerServicesLater ? ' (maybe later)' : ''}');
+    _log.add('role:$userType');
   }
 
   @override
@@ -123,7 +124,7 @@ Future<void> _tap(WidgetTester tester, String text) async {
 }
 
 void main() {
-  group('sign-up: "Maybe later" to offering services', () {
+  group('sign-up: the services step', () {
     Future<void> openRoleStep(WidgetTester tester) async {
       tester.view.physicalSize = const Size(1800, 4200);
       tester.view.devicePixelRatio = 3;
@@ -142,36 +143,35 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('is recorded, and they join as a resident', (tester) async {
+    bool continueEnabled(WidgetTester tester) =>
+        tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Continue')).onPressed != null;
+
+    testWidgets('no "Maybe later"; Continue waits for the tick and Skip makes a resident', (tester) async {
       await openRoleStep(tester);
-      expect(find.text('I might offer services in future'), findsOneWidget);
-      await _tap(tester, 'Maybe later');
-      await _tap(tester, 'Continue');
-      expect(_log, ['role:resident (maybe later)']);
+      expect(find.text('Maybe later'), findsNothing);
+      expect(continueEnabled(tester), isFalse);
+      expect(find.text('Skip'), findsOneWidget);
+      await _tap(tester, 'Skip');
+      expect(_log, ['role:resident']);
       expect(find.text('[hold]'), findsOneWidget);
     });
 
-    testWidgets('"Yes" and "Maybe later" are either-or', (tester) async {
+    testWidgets('ticking it enables Continue, hides Skip, and makes a provider', (tester) async {
       await openRoleStep(tester);
       await _tap(tester, 'Yes, I provide services');
-      await _tap(tester, 'Maybe later');
-      await _tap(tester, 'Continue');
-      expect(_log, ['role:resident (maybe later)'], reason: 'Maybe later replaced Yes');
-    });
-
-    testWidgets('picking Yes after Maybe later makes a provider', (tester) async {
-      await openRoleStep(tester);
-      await _tap(tester, 'Maybe later');
-      await _tap(tester, 'Yes, I provide services');
+      expect(continueEnabled(tester), isTrue);
+      expect(find.text('Skip'), findsNothing);
       await _tap(tester, 'Continue');
       expect(_log, ['role:service_provider']);
       expect(find.text('[services]'), findsOneWidget);
     });
 
-    testWidgets('neither: a plain resident, nothing recorded', (tester) async {
+    testWidgets('unticking brings Skip back', (tester) async {
       await openRoleStep(tester);
-      await _tap(tester, 'Continue');
-      expect(_log, ['role:resident']);
+      await _tap(tester, 'Yes, I provide services');
+      await _tap(tester, 'Yes, I provide services');
+      expect(continueEnabled(tester), isFalse);
+      expect(find.text('Skip'), findsOneWidget);
     });
   });
 
@@ -248,20 +248,5 @@ void main() {
       await _tap(tester, 'Cancel');
       expect(_log, isEmpty);
     });
-  });
-
-  test('"Maybe later" comes from the account, and only counts for residents', () {
-    AppUser me(String userType, String? at) => AppUser.fromJson({
-          'id': 5,
-          'userType': userType,
-          'offerServicesLaterAt': ?at,
-          'profile': {'name': 'Asha'},
-        });
-    expect(me('resident', '2026-12-19T06:30:00.000Z').mayOfferServicesLater, isTrue);
-    expect(me('resident', '2026-12-19T06:30:00.000Z').offerServicesLaterAt!.isAtSameMomentAs(DateTime.utc(2026, 12, 19, 6, 30)),
-        isTrue);
-    expect(me('resident', null).mayOfferServicesLater, isFalse);
-    expect(me('service_provider', '2026-12-19T06:30:00.000Z').mayOfferServicesLater, isFalse,
-        reason: 'kept after they become a provider, but no more reminders');
   });
 }

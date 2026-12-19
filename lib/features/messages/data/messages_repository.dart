@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/dio_client.dart';
@@ -51,7 +52,12 @@ final conversationsProvider =
   return ref.watch(messagesRepositoryProvider).conversations();
 });
 
-/// A chat thread with a specific user.
+/// The user whose chat is on screen right now (null when none), so a push for a message from
+/// them updates that chat instead of popping up over it.
+final openChatUserId = ValueNotifier<int?>(null);
+
+/// A chat thread with a specific user. Cached for the session, so the chat screen reloads it each
+/// time it opens and every few seconds while it's open (see `ChatScreen`).
 final threadProvider = FutureProvider.family<ChatThread, int>((ref, otherId) {
   ref.bindToAccount();
   return ref.watch(messagesRepositoryProvider).thread(otherId);

@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/media/image_editor.dart';
+import '../../../core/media/upload_image.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/input_formatters.dart';
@@ -265,7 +266,9 @@ class _CategoryFieldsFormScreenState extends ConsumerState<CategoryFieldsFormScr
       final f = result?.files.single;
       if (f?.bytes == null) return;
       setState(() => _uploading.add(fieldId));
-      final url = await ref.read(serviceProfileRepositoryProvider).uploadCustomFieldFile(f!.bytes!, f.name);
+      // An image goes up as the upload-ready JPEG; a PDF (not an image) goes as it is.
+      final file = await prepareUploadImage(f!.bytes!, originalName: f.name);
+      final url = await ref.read(serviceProfileRepositoryProvider).uploadCustomFieldFile(file.bytes, file.name);
       _ctrls[fieldId]!.text = url;
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());

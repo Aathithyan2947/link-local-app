@@ -45,7 +45,7 @@ class _Auth extends AuthController {
       );
 
   @override
-  Future<void> setUserType(String userType, {bool offerServicesLater = false}) async => roles.add(userType);
+  Future<void> setUserType(String userType) async => roles.add(userType);
 }
 
 /// [start] inside a router with the sign-up steps after it as placeholders, so a step's
@@ -135,7 +135,7 @@ void main() {
   });
 
   group('Do you also provide special services?', () {
-    testWidgets('one question; continuing without ticking it makes a resident', (tester) async {
+    testWidgets('one question; Skip without ticking it makes a resident', (tester) async {
       await _pump(tester, Routes.roleSelection, const RoleSelectionScreen());
       expect(find.text('Do you also provide special services that you can offer the community?'), findsOneWidget);
       expect(
@@ -144,7 +144,7 @@ void main() {
           findsOneWidget);
       expect(find.text('Resident'), findsNothing, reason: 'no separate resident card any more');
 
-      await _tap(tester, 'Continue');
+      await _tap(tester, 'Skip');
       expect(_Auth.roles, ['resident']);
       expect(find.text('[hold]'), findsOneWidget);
     });
@@ -161,7 +161,7 @@ void main() {
       await _pump(tester, Routes.roleSelection, const RoleSelectionScreen());
       await _tap(tester, 'Yes, I provide services');
       await _tap(tester, 'Yes, I provide services');
-      await _tap(tester, 'Continue');
+      await _tap(tester, 'Skip');
       expect(_Auth.roles, ['resident']);
     });
   });

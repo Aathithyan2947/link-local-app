@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/media/image_editor.dart';
+import '../../../../core/media/upload_image.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import '../../../../core/widgets/primary_button.dart';
@@ -44,11 +45,17 @@ class _BasicInfoScreenState extends ConsumerState<BasicInfoScreen> {
     if (edited == null) return;
     setState(() => _loading = true);
     try {
-      await ref.read(profileRepositoryProvider).uploadPhoto(edited, file.name);
+      final photo = await prepareUploadImage(edited, originalName: file.name);
+      await ref.read(profileRepositoryProvider).uploadPhoto(photo.bytes, photo.name);
       ref.invalidate(myProfileProvider);
       await ref.read(myProfileProvider.future);
       await ref.read(authControllerProvider.notifier).refreshUser();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Photo updated')));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(uploadErrorMessage(e, 'Could not update photo'))));
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }

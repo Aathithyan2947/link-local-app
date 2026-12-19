@@ -69,7 +69,7 @@ class _Server implements AuthRepository {
   @override
   Future<AppUser> me() async => account;
   @override
-  Future<void> setUserType(String userType, {bool offerServicesLater = false}) async =>
+  Future<void> setUserType(String userType) async =>
       account = _me(userType: userType, serviceTypeCount: 0);
 
   @override

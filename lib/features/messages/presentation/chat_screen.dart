@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +18,10 @@ import '../../discovery/presentation/event_detail_screen.dart';
 import '../../discovery/presentation/widgets/discover_cards.dart' show NetworkThumb;
 import '../../home/presentation/widgets/home_widgets.dart';
 import '../data/messages_repository.dart';
+
+/// How often an open chat looks for new messages. Pushes refresh it at once where they work;
+/// this covers iOS (no push yet) and missed pushes.
+const chatRefreshEvery = Duration(seconds: 5);
 
 /// One-to-one chat — the "Private Message" frame. Supports a starter message
 /// (e.g. an enquiry from a listing) via [starter].
@@ -40,19 +46,31 @@ class ChatScreen extends ConsumerStatefulWidget {
   ConsumerState<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends ConsumerState<ChatScreen> {
+class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObserver {
   final _input = TextEditingController();
   final _scroll = ScrollController();
   bool _sending = false;
 
+  Timer? _poll;
+  int? _previousOpenChat;
+
   @override
   void initState() {
     super.initState();
+    _previousOpenChat = openChatUserId.value;
+    openChatUserId.value = widget.otherUserId;
+    WidgetsBinding.instance.addObserver(this);
+    // The thread is cached for the session: show what's there at once and load the latest, so a
+    // chat reopened after new messages arrived shows them (they used to appear only after a send).
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
+    _poll = Timer.periodic(chatRefreshEvery, (_) => _refresh());
     // Loading the thread marks it read on the server, so refresh the unread counts (the
-    // conversation list, Home's badge, the profile's Messages count) once it's here — however
-    // the chat was opened.
-    ref.listenManual(threadProvider(widget.otherUserId), (_, next) {
-      if (!next.hasValue) return;
+    // conversation list, Home's badge, the profile's Messages count) when it's here or has
+    // changed — however the chat was opened. Unchanged refreshes cost nothing more.
+    ref.listenManual<AsyncValue<ChatThread>>(threadProvider(widget.otherUserId), (prev, next) {
+      if (!next.hasValue || next.isLoading) return;
+      final before = prev?.value;
+      if (before != null && _sameMessages(before, next.requireValue)) return;
       Future.microtask(() {
         if (!mounted) return;
         ref
@@ -64,9 +82,35 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   @override
   void dispose() {
+    _poll?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    if (openChatUserId.value == widget.otherUserId) openChatUserId.value = _previousOpenChat;
     _input.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
+
+  static bool _sameMessages(ChatThread a, ChatThread b) =>
+      a.messages.length == b.messages.length &&
+      (a.messages.isEmpty || a.messages.last.id == b.messages.last.id);
+
+  /// Reloads the thread while this chat is what the member is looking at: the app on screen and
+  /// no other screen of ours over it.
+  void _refresh() {
+    if (!mounted || _sending) return;
+    // Still on screen while merely inactive (a system prompt or banner over it); not when hidden.
+    final life = WidgetsBinding.instance.lifecycleState;
+    if (life == AppLifecycleState.paused || life == AppLifecycleState.hidden || life == AppLifecycleState.detached) {
+      return;
+    }
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    if (ref.read(threadProvider(widget.otherUserId)).isLoading) return;
+    ref.invalidate(threadProvider(widget.otherUserId));
   }
 
   Future<void> _send() async {
@@ -86,6 +130,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       ref.invalidate(threadProvider(widget.otherUserId));
       ref.invalidate(conversationsProvider);
       await ref.read(threadProvider(widget.otherUserId).future);
+      // Back to the newest message, where the one just sent is.
+      if (mounted && _scroll.hasClients) {
+        unawaited(_scroll.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut));
+      }
     } on DioException catch (e) {
       if (!mounted) return;
       final err = ApiException.fromDio(e);
@@ -128,12 +176,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 if (thread.messages.isEmpty) {
                   return const Center(child: Text('Say hello 👋', style: TextStyle(color: AppColors.textMuted)));
                 }
+                // Newest at the bottom, where the chat opens and stays as messages arrive (a
+                // reversed list keeps its place from the bottom while you read older ones).
                 return ListView.builder(
                   controller: _scroll,
+                  reverse: true,
                   padding: const EdgeInsets.all(16),
                   itemCount: thread.messages.length,
                   itemBuilder: (_, i) {
-                    final m = thread.messages[i];
+                    final m = thread.messages[thread.messages.length - 1 - i];
                     final mine = m.senderId == meId;
                     return Align(
                       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,

@@ -120,6 +120,9 @@ class _AddressCaptureScreenState extends ConsumerState<AddressCaptureScreen> {
   /// The city of the address being replaced (edit mode), to spot a move between cities.
   int? _originalCityId;
 
+  /// Edit mode: the saved address the form starts from (null for a member with only a city).
+  SavedAddress? _saved;
+
   @override
   void initState() {
     super.initState();
@@ -132,17 +135,29 @@ class _AddressCaptureScreenState extends ConsumerState<AddressCaptureScreen> {
     });
   }
 
+  /// Edit mode: starts from the saved address — its city, its pin, and the form filled in — so
+  /// it can be corrected, or cleared for a new one. A member with only a city starts on it.
   Future<void> _startFromCurrentCity() async {
     try {
       await ref.read(citiesProvider.future);
       final profile = await ref.read(myProfileProvider.future);
       // No address yet (skipped at sign-up): the city they picked then.
       _originalCityId = profile.cityId ?? ref.read(authControllerProvider).user?.cityId;
-      final city = _cityById(profile.cityId);
+      final saved = await ref.read(addressRepositoryProvider).getMySavedAddress();
+      final city = _cityById(saved?.cityId ?? _originalCityId);
       if (city == null || !mounted || _city != null) return;
       setState(() {
         _city = city;
         _state = city.state ?? _state;
+        if (saved != null) {
+          _saved = saved;
+          _prefill
+            ..clear()
+            ..addAll(saved.values);
+          if (saved.latitude != null && saved.longitude != null) {
+            _picked = LatLng(saved.latitude!, saved.longitude!);
+          }
+        }
       });
       await _loadFields();
     } catch (_) {
@@ -799,6 +814,14 @@ class _AddressCaptureScreenState extends ConsumerState<AddressCaptureScreen> {
     setSheet(() => _error = null);
     String v(String key) => normalizeLocality(_fieldCtrls[key]?.text ?? '');
 
+    // Edit mode, nothing changed: no new address (which would ask for a new proof).
+    if (_unchangedFrom(_saved, v)) {
+      Navigator.pop(context); // the confirm sheet
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No changes to your address')));
+      return;
+    }
+
     final ordered = _fields.map((f) => v(f.fieldKey)).where((s) => s.isNotEmpty).toList();
     // State is derived from the city (never user-entered) so it can never disagree with it.
     final full = [...ordered, _city!.name, ?_state].join(', ');
@@ -841,6 +864,17 @@ class _AddressCaptureScreenState extends ConsumerState<AddressCaptureScreen> {
     } catch (e) {
       setSheet(() => _error = e.toString());
     }
+  }
+
+  /// Whether the form still says exactly what [saved] says: same city, same pin, same fields.
+  bool _unchangedFrom(SavedAddress? saved, String Function(String key) v) {
+    if (saved == null || _city?.id != saved.cityId) return false;
+    final pin = _picked;
+    final samePin = saved.latitude == null || saved.longitude == null
+        ? pin == null
+        : pin != null && pin.latitude == saved.latitude && pin.longitude == saved.longitude;
+    if (!samePin) return false;
+    return _fields.every((f) => v(f.fieldKey) == normalizeLocality(saved.values[f.fieldKey] ?? ''));
   }
 
   void _openConfirmSheet() {
@@ -894,7 +928,19 @@ class _AddressCaptureScreenState extends ConsumerState<AddressCaptureScreen> {
                     TextSpan(text: ' network'),
                   ]), textAlign: TextAlign.center, style: TextStyle(color: AppColors.textSecondary)),
                 ),
-                const SizedBox(height: 20),
+                // Start over with an empty form, e.g. to type a new address over the saved one.
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () {
+                      for (final c in _fieldCtrls.values) {
+                        c.clear();
+                      }
+                    },
+                    child: const Text('Clear all'),
+                  ),
+                ),
+                const SizedBox(height: 4),
                 if (_accuracyWarning != null) ...[
                   ErrorBanner(message: _accuracyWarning!, tone: BannerTone.warning),
                   const SizedBox(height: 18),

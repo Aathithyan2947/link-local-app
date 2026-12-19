@@ -5,13 +5,16 @@ import 'package:crop_your_image/crop_your_image.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import '../navigation/push_guard.dart';
+import 'upload_image.dart';
 
 /// Writes edited image bytes to a temp file and returns its path — for call
 /// sites that keep a file path in local state (preview + eventual upload)
-/// rather than raw bytes.
+/// rather than raw bytes. The file is the upload-ready JPEG ([prepareUploadImage]), so its
+/// `.jpg` name matches what's in it.
 Future<String> writeEditedImageToTempFile(Uint8List bytes) async {
+  final ready = await prepareUploadImage(bytes, originalName: 'photo.jpg');
   final file = File('${Directory.systemTemp.path}/edited_${DateTime.now().microsecondsSinceEpoch}.jpg');
-  await file.writeAsBytes(bytes);
+  await file.writeAsBytes(ready.bytes);
   return file.path;
 }
 

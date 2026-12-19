@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/application/auth_controller.dart';
+import '../../features/messages/data/messages_repository.dart' as messages;
 import '../../features/notifications/data/notification_models.dart';
 import '../../features/notifications/data/notifications_repository.dart';
 import '../../features/notifications/presentation/notification_navigation.dart';
@@ -15,7 +16,8 @@ import 'push_notifications.dart';
 ///  * once someone is signed in (and the home screen is up), asks for permission the first time
 ///    and registers this phone with the backend;
 ///  * a notification that arrives while the app is open is shown (Android) and refreshes the
-///    inbox and its badge;
+///    inbox and its badge; a message also reloads that chat and the chat list, and makes no
+///    banner when that chat is already on screen;
 ///  * tapping a notification (app open, in the background, or closed) opens the same screen the
 ///    inbox would, and marks it read.
 /// Does nothing when Firebase didn't start (widget tests, a failed start).
@@ -102,6 +104,21 @@ class _PushHostState extends ConsumerState<PushHost> {
   }
 
   Future<void> _onForeground(RemoteMessage message) async {
+    final data = message.data;
+    final sender = data['entityType'] == 'message' ? int.tryParse('${data['entityId'] ?? ''}') : null;
+    if (sender != null) {
+      ref
+        ..invalidate(messages.threadProvider(sender))
+        ..invalidate(messages.conversationsProvider)
+        ..invalidate(messages.unreadCountProvider);
+      // Reading that chat already: it updates in place, so no banner and nothing left unread.
+      if (sender == messages.openChatUserId.value) {
+        final id = int.tryParse('${data['notificationId'] ?? ''}');
+        if (id != null) await ref.read(notificationsRepositoryProvider).markRead(id).catchError((_) {});
+        _refreshInbox();
+        return;
+      }
+    }
     _refreshInbox();
     await showForegroundNotification(message);
   }

@@ -137,8 +137,8 @@ class AuthController extends Notifier<AuthState> {
   }
 
   /// Sets resident vs service_provider (after address, per PRD) and refreshes.
-  Future<void> setUserType(String userType, {bool offerServicesLater = false}) async {
-    await _repo.setUserType(userType, offerServicesLater: offerServicesLater);
+  Future<void> setUserType(String userType) async {
+    await _repo.setUserType(userType);
     final id = state.user?.id;
     if (id != null) await SignupProgress.clear(id);
     _setAuthState(state.copyWith(signupUnfinished: false));

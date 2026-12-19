@@ -66,6 +66,39 @@ class DirectoryResults {
 }
 
 /// Current user's address + address-proof verification status.
+/// The member's saved address as the address form edits it: "Change address" starts from it.
+class SavedAddress {
+  const SavedAddress({required this.cityId, required this.values, this.latitude, this.longitude});
+
+  final int cityId;
+
+  /// Form values by field key (flat_wing, building, lane1, lane2, area, suburb, pincode), as the
+  /// form saves them; a city's other fields only live in the full address and start empty.
+  final Map<String, String> values;
+  final double? latitude;
+  final double? longitude;
+
+  factory SavedAddress.fromJson(Map<String, dynamic> a) {
+    final area = a['area'] as Map<String, dynamic>? ?? const {};
+    String s(Object? v) => (v as String?)?.trim() ?? '';
+    double? d(Object? v) => v is num ? v.toDouble() : double.tryParse('${v ?? ''}');
+    return SavedAddress(
+      cityId: (area['cityId'] as num?)?.toInt() ?? ((area['city'] as Map?)?['id'] as num?)?.toInt() ?? 0,
+      values: {
+        'flat_wing': s(a['flatWing']),
+        'building': s(a['apartment']),
+        'lane1': s(a['lane1']),
+        'lane2': s(a['lane2']),
+        'area': s(area['areaName']),
+        'suburb': s(area['suburb']),
+        'pincode': s(area['pincode']),
+      },
+      latitude: d(a['latitude']),
+      longitude: d(a['longitude']),
+    );
+  }
+}
+
 class AddressProofInfo {
   const AddressProofInfo({
     required this.hasAddress,

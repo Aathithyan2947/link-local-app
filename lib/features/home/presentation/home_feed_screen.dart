@@ -27,9 +27,7 @@ import '../../profile/data/profile_repository.dart';
 import '../../business/data/business_repository.dart';
 import '../../services/data/service_profile_repository.dart';
 import '../../services/presentation/category_fields_form_screen.dart';
-import '../../services/presentation/service_category_screen.dart';
 import '../data/doc_reminder.dart';
-import '../data/offer_services_reminder.dart';
 import '../data/profile_congrats.dart';
 import '../data/home_models.dart';
 import '../data/home_repository.dart';
@@ -193,9 +191,6 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
     final reminderDismissed = unverified ? ref.watch(docReminderDismissedProvider).value ?? true : true;
     // Skipped the address at sign-up (city only): ask for it, not dismissible, ahead of the proof.
     final showAddAddress = user != null && !user.hasAddress;
-    // "Maybe later" to offering services at sign-up: a gentle, dismissible nudge.
-    final showOfferServices = user?.mayOfferServicesLater == true &&
-        ref.watch(offerServicesCardDismissedProvider).value == false;
     final showDocReminder = proof != null &&
         proof.hasAddress &&
         !reminderDismissed &&
@@ -273,7 +268,6 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                 const _AddAddressBanner()
               else if (showDocReminder)
                 _DocReminderBanner(rejected: proof.status == 'rejected'),
-              if (showOfferServices) const _OfferServicesCard(),
               _SectionHeader('Service provider in', '${spOverride?.label ?? place}(${spSection.total})',
                   dropdown: true, onTap: () => _pickSectionArea(spSectionAreaProvider)),
               if (spSection.items.isNotEmpty) ...[
@@ -1348,58 +1342,6 @@ class _ErrorView extends StatelessWidget {
             const SizedBox(height: 20),
             OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-// ── "Ready to offer your services?" ("Maybe later" at sign-up) ─
-class _OfferServicesCard extends ConsumerWidget {
-  const _OfferServicesCard();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-      child: Material(
-        color: AppColors.primarySurface,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: () => context.pushPage(
-            MaterialPageRoute(builder: (_) => const ServiceCategoryScreen(becomeProvider: true)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-            child: Row(
-              children: [
-                const Icon(Icons.handyman_outlined, color: AppColors.primary, size: 22),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Ready to offer your services?',
-                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: AppColors.textPrimary)),
-                      SizedBox(height: 2),
-                      Text('Home bakers, tutors, professionals and more',
-                          style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right, color: AppColors.textPrimary, size: 22),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => dismissOfferServicesCard(ref),
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                    child: Icon(Icons.close, size: 16, color: AppColors.textMuted),
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );

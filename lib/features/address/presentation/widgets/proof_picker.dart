@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/media/image_editor.dart';
+import '../../../../core/media/upload_image.dart';
 import '../../../../core/theme/app_colors.dart';
 
 typedef PickedDoc = ({String name, Uint8List bytes});
@@ -58,7 +59,7 @@ Future<PickedDoc?> _fromCamera(BuildContext context) async {
   if (!context.mounted) return null;
   final edited = await editPickedImageBytes(context, rawBytes);
   if (edited == null) return null;
-  return (name: shot.name, bytes: edited);
+  return prepareUploadImage(edited, originalName: shot.name);
 }
 
 Future<PickedDoc?> _fromFile(BuildContext context) async {
@@ -74,7 +75,7 @@ Future<PickedDoc?> _fromFile(BuildContext context) async {
   if (!context.mounted) return null;
   final edited = await editPickedImageBytes(context, f.bytes!);
   if (edited == null) return null;
-  return (name: f.name, bytes: edited);
+  return prepareUploadImage(edited, originalName: f.name);
 }
 
 class _SourceIcon extends StatelessWidget {

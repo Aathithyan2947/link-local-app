@@ -148,6 +148,17 @@ class AddressRepository {
     }
   }
 
+  /// The saved address the "Change address" form starts from; null without one.
+  Future<SavedAddress?> getMySavedAddress() async {
+    try {
+      final res = await _dio.get('/addresses/me');
+      final a = res.data['data'] as Map<String, dynamic>?;
+      return a == null ? null : SavedAddress.fromJson(a);
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
   /// Per-city address-form field configuration (visible fields only).
   Future<List<CityAddressField>> getCityAddressFields(int cityId) async {
     try {

@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/media/image_editor.dart';
+import '../../../core/media/upload_image.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../auth/application/auth_controller.dart';
@@ -358,14 +359,16 @@ class _ProfileHeaderState extends ConsumerState<_ProfileHeader> {
     if (edited == null) return;
     setState(() => _uploading = true);
     try {
-      await ref.read(profileRepositoryProvider).uploadPhoto(edited, picked.name);
+      final photo = await prepareUploadImage(edited, originalName: picked.name);
+      await ref.read(profileRepositoryProvider).uploadPhoto(photo.bytes, photo.name);
       ref.invalidate(serviceProviderDetailProvider(widget.sp.id));
       await ref.read(serviceProviderDetailProvider(widget.sp.id).future);
       ref.invalidate(myProfileProvider);
       await ref.read(authControllerProvider.notifier).refreshUser();
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not update photo')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(uploadErrorMessage(e, 'Could not update photo'))));
       }
     } finally {
       if (mounted) setState(() => _uploading = false);
@@ -2127,7 +2130,7 @@ class _AddGalleryTileState extends ConsumerState<_AddGalleryTile> {
         : await picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
     if (file == null) return;
     Uint8List bytes = await file.readAsBytes();
-    final name = file.name;
+    var name = file.name;
     if (mediaType != 'video') {
       if (!mounted) return;
       final edited = await editPickedImageBytes(context, bytes);
@@ -2136,11 +2139,18 @@ class _AddGalleryTileState extends ConsumerState<_AddGalleryTile> {
     }
     setState(() => _busy = true);
     try {
+      if (mediaType != 'video') {
+        final photo = await prepareUploadImage(bytes, originalName: name);
+        bytes = photo.bytes;
+        name = photo.name;
+      }
       await ref.read(profileRepositoryProvider).addMedia(bytes, name, mediaType);
       ref.invalidate(serviceProviderDetailProvider(widget.spId));
       await ref.read(serviceProviderDetailProvider(widget.spId).future);
-    } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Upload failed')));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(uploadErrorMessage(e, 'Upload failed'))));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

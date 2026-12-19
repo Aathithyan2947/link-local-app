@@ -108,6 +108,11 @@ class _Addresses implements AddressRepository {
   Future<AddressProofInfo> getMyAddressProof() async =>
       AddressProofInfo(hasAddress: true, addressId: addressId, fullAddress: 'Flat 2, Pai Nagar', status: status);
 
+  /// No form-level detail for the saved address: these tests are about the proof after a change
+  /// (the pre-filled form has its own tests in address_edit_prefill_test.dart).
+  @override
+  Future<SavedAddress?> getMySavedAddress() async => null;
+
   @override
   dynamic noSuchMethod(Invocation i) => throw UnimplementedError('${i.memberName}');
 }

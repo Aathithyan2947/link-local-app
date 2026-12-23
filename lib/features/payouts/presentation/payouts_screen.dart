@@ -4,7 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/navigation/push_guard.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/error_banner.dart';
+import '../../../core/widgets/load_error.dart';
 import '../data/payouts_repository.dart';
 import 'payout_account_form_screen.dart';
 
@@ -53,7 +53,7 @@ class PayoutsScreen extends ConsumerWidget {
           loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
           error: (e, _) => ListView(
             padding: const EdgeInsets.all(24),
-            children: [ErrorBanner(message: e.toString())],
+            children: [LoadError(error: e, what: 'your payouts', onRetry: () => ref.invalidate(payoutOverviewProvider))],
           ),
           data: (o) => ListView(
             padding: const EdgeInsets.all(20),

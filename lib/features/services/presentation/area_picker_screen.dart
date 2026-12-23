@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../data/service_profile_repository.dart';
@@ -57,7 +58,7 @@ class _AreaPickerScreenState extends ConsumerState<AreaPickerScreen> {
           await ref.read(serviceProfileRepositoryProvider).searchAreas(q: q, cityId: widget.cityId);
       if (mounted) setState(() => _results = results);
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = errorText(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }

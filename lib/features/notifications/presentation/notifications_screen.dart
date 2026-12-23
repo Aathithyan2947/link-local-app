@@ -1,10 +1,10 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/load_error.dart';
 import '../../orders/data/orders_repository.dart';
 import '../data/notification_models.dart';
 import '../data/notifications_repository.dart';
@@ -30,7 +30,7 @@ class NotificationsScreen extends ConsumerWidget {
       }
     } catch (e) {
       if (!context.mounted) return;
-      final message = e is DioException ? ApiException.fromDio(e).message : 'Something went wrong. Please try again.';
+      final message = errorText(e);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     }
   }
@@ -45,7 +45,7 @@ class NotificationsScreen extends ConsumerWidget {
       }
     } catch (e) {
       if (!context.mounted) return;
-      final message = e is DioException ? ApiException.fromDio(e).message : 'Something went wrong. Please try again.';
+      final message = errorText(e);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     }
   }
@@ -73,7 +73,13 @@ class NotificationsScreen extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () async {
-              await ref.read(notificationsRepositoryProvider).markAllRead();
+              try {
+                await ref.read(notificationsRepositoryProvider).markAllRead();
+              } catch (e) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorText(e))));
+                return;
+              }
               await _refresh(ref);
             },
             child: const Text('Mark all read'),
@@ -82,7 +88,7 @@ class NotificationsScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-        error: (_, _) => Center(child: OutlinedButton(onPressed: () => _refresh(ref), child: const Text('Retry'))),
+        error: (e, _) => LoadError(error: e, what: 'your notifications', onRetry: () => _refresh(ref)),
         data: (items) {
           if (items.isEmpty) {
             return const Center(child: Text('No notifications yet.', style: TextStyle(color: AppColors.textSecondary)));
@@ -119,6 +125,12 @@ class _NotifCard extends StatelessWidget {
         'enquiry' => Icons.event_note_outlined,
         'payment' => Icons.payments_outlined,
         'message' => Icons.chat_bubble_outline,
+        'comment' || 'group_post' => Icons.forum_outlined,
+        'group_request' => Icons.group_add_outlined,
+        'booking_reminder' || 'event_update' => Icons.event_outlined,
+        'review' => Icons.star_outline_rounded,
+        'referral' => Icons.card_giftcard_outlined,
+        'profile_verified' => Icons.verified_outlined,
         _ => Icons.notifications_none,
       };
 

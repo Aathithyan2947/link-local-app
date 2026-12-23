@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/load_error.dart';
 import '../../business/data/product_models.dart';
 import '../../home/presentation/widgets/home_widgets.dart';
 import '../../messages/presentation/chat_screen.dart';
@@ -40,12 +41,7 @@ class SpMenuListingScreen extends ConsumerWidget {
       backgroundColor: AppColors.background,
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-        error: (e, _) => Center(
-          child: OutlinedButton(
-            onPressed: () => ref.invalidate(serviceProviderDetailProvider(spId)),
-            child: const Text('Retry'),
-          ),
-        ),
+        error: (e, _) => LoadError(error: e, what: 'this menu', showBack: true, onRetry: () => ref.invalidate(serviceProviderDetailProvider(spId))),
         data: (sp) {
           final timing = _customFieldValue(sp, 'delivery', 'Order placement timing');
           return Stack(

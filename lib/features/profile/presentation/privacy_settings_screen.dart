@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/error_banner.dart';
+import '../../../core/widgets/load_error.dart';
 import '../data/profile_repository.dart';
 
 /// Minimal privacy controls — currently just the Call-button visibility toggle (default off).
@@ -29,7 +31,7 @@ class _PrivacySettingsScreenState extends ConsumerState<PrivacySettingsScreen> {
       final value = await ref.read(profileRepositoryProvider).getShowCallButton();
       if (mounted) setState(() => _showCallButton = value);
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = errorText(e));
     }
   }
 
@@ -44,7 +46,7 @@ class _PrivacySettingsScreenState extends ConsumerState<PrivacySettingsScreen> {
     } catch (e) {
       setState(() {
         _showCallButton = !value;
-        _error = e.toString();
+        _error = errorText(e);
       });
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -59,7 +61,10 @@ class _PrivacySettingsScreenState extends ConsumerState<PrivacySettingsScreen> {
       appBar: AppBar(title: const Text('Call visibility')),
       body: value == null
           ? (_error != null
-              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: ErrorBanner(message: _error!)))
+              ? LoadError.message(_error!, onRetry: () {
+                  setState(() => _error = null);
+                  _load();
+                })
               : const Center(child: CircularProgressIndicator()))
           : ListView(
               padding: const EdgeInsets.all(20),

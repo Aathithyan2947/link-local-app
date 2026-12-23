@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/navigation/push_guard.dart';
 import '../../../core/text/plural.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/load_error.dart';
 import '../../home/data/home_repository.dart';
 import '../../home/presentation/widgets/service_icons.dart';
 import '../data/service_catalog_models.dart';
@@ -68,16 +69,7 @@ class _AllServicesScreenState extends ConsumerState<AllServicesScreen> {
             child: async.when(
               skipLoadingOnReload: true,
               loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-              error: (_, _) => Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text("Couldn't load services"),
-                    const SizedBox(height: 12),
-                    OutlinedButton(onPressed: () => ref.invalidate(serviceCatalogProvider), child: const Text('Retry')),
-                  ],
-                ),
-              ),
+              error: (e, _) => LoadError(error: e, what: 'the services', onRetry: () => ref.invalidate(serviceCatalogProvider)),
               data: (all) {
                 final categories = _filter(all);
                 return RefreshIndicator(

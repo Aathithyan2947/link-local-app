@@ -166,18 +166,57 @@ class ChatThread {
     required this.otherName,
     this.otherPhoto,
     this.messages = const [],
+    this.hasMore = false,
     this.blockedByMe = false,
     this.blockedByThem = false,
   });
   final int otherId;
   final String otherName;
   final String? otherPhoto;
+
+  /// Oldest first.
   final List<ChatMessage> messages;
+
+  /// There are older messages than the first one here.
+  final bool hasMore;
 
   /// Either side blocking stops messaging both ways; the history stays readable.
   final bool blockedByMe;
   final bool blockedByThem;
   bool get canMessage => !blockedByMe && !blockedByThem;
+
+  ChatThread copyWith({List<ChatMessage>? messages, bool? hasMore, bool? blockedByMe, bool? blockedByThem}) =>
+      ChatThread(
+        otherId: otherId,
+        otherName: otherName,
+        otherPhoto: otherPhoto,
+        messages: messages ?? this.messages,
+        hasMore: hasMore ?? this.hasMore,
+        blockedByMe: blockedByMe ?? this.blockedByMe,
+        blockedByThem: blockedByThem ?? this.blockedByThem,
+      );
+
+  /// This chat with [page] brought in: the messages after some point, or the [newest] ones there
+  /// are. Null when that changes nothing.
+  ChatThread? withPage(ChatThread page, {required bool newest}) {
+    final came = page.messages;
+    // The newest page starts after the last message here and there are some in between: showing
+    // both would hide that gap, so the chat goes on from that page.
+    if (messages.isEmpty || (newest && page.hasMore && came.first.id > messages.last.id)) return page;
+    final known = {for (final m in messages) m.id};
+    if (!newest &&
+        came.every((m) => known.contains(m.id)) &&
+        page.blockedByMe == blockedByMe &&
+        page.blockedByThem == blockedByThem) {
+      return null;
+    }
+    final byId = {for (final m in messages) m.id: m, for (final m in came) m.id: m};
+    return copyWith(
+      messages: byId.values.toList()..sort((a, b) => a.id.compareTo(b.id)),
+      blockedByMe: page.blockedByMe,
+      blockedByThem: page.blockedByThem,
+    );
+  }
 
   factory ChatThread.fromJson(Map<String, dynamic> j) {
     final other = j['other'] as Map<String, dynamic>?;
@@ -189,6 +228,7 @@ class ChatThread {
       messages: ((j['messages'] as List?) ?? [])
           .map((e) => ChatMessage.fromJson(e as Map<String, dynamic>))
           .toList(),
+      hasMore: j['hasMore'] == true,
       blockedByMe: j['blockedByMe'] == true,
       blockedByThem: j['blockedByThem'] == true,
     );

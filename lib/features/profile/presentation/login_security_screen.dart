@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/error_banner.dart';
+import '../../../core/widgets/load_error.dart';
 import '../data/profile_repository.dart';
 import 'change_password_screen.dart';
 import 'manage_email_screen.dart';
@@ -26,7 +26,7 @@ class LoginSecurityScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-        error: (e, _) => Center(child: Padding(padding: const EdgeInsets.all(24), child: ErrorBanner(message: e.toString()))),
+        error: (e, _) => LoadError(error: e, what: 'your details', onRetry: () => ref.invalidate(myProfileProvider)),
         data: (p) => Container(
           color: AppColors.surface,
           child: Column(

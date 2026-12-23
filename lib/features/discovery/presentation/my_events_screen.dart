@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_exception.dart';
+import '../../../core/widgets/load_error.dart';
 import '../../address/presentation/address_proof_gate.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -54,8 +56,11 @@ class _MyEventsScreenState extends ConsumerState<MyEventsScreen> {
       final detail = await ref.read(discoveryRepositoryProvider).event(id);
       if (!mounted) return;
       await context.pushPage(MaterialPageRoute(builder: (_) => CreateEventScreen(event: detail)));
-    } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open event')));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorText(e, fallback: 'Could not open event'))));
+      }
     }
   }
 
@@ -65,8 +70,11 @@ class _MyEventsScreenState extends ConsumerState<MyEventsScreen> {
       final detail = await ref.read(discoveryRepositoryProvider).event(id);
       if (!mounted) return;
       await context.pushPage(MaterialPageRoute(builder: (_) => CreateEventScreen(childOf: detail)));
-    } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open event')));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorText(e, fallback: 'Could not open event'))));
+      }
     }
   }
 
@@ -101,7 +109,8 @@ class _MyEventsScreenState extends ConsumerState<MyEventsScreen> {
       await ref.read(eventsProvider.future);
     } catch (e) {
       if (!mounted || handleAddressProofError(context, e, action: 'join an event')) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not join event')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorText(e, fallback: 'Could not join event'))));
     }
   }
 
@@ -122,6 +131,7 @@ class _MyEventsScreenState extends ConsumerState<MyEventsScreen> {
             _Section(
               title: 'Events Hosted',
               async: myEvents,
+              onRetry: () => ref.invalidate(myEventsProvider),
               items: (m) => m.hosted.where((e) => !e.hasEnded).toList(),
               expanded: _hostedExpanded,
               onSeeMore: () => setState(() => _hostedExpanded = true),
@@ -150,6 +160,7 @@ class _MyEventsScreenState extends ConsumerState<MyEventsScreen> {
             _Section(
               title: 'Events Joined',
               async: myEvents,
+              onRetry: () => ref.invalidate(myEventsProvider),
               items: (m) => m.attending.where((e) => !e.hasEnded).toList(),
               expanded: _joinedExpanded,
               onSeeMore: () => setState(() => _joinedExpanded = true),
@@ -164,6 +175,7 @@ class _MyEventsScreenState extends ConsumerState<MyEventsScreen> {
             _Section(
               title: 'Past Events',
               async: myEvents,
+              onRetry: () => ref.invalidate(myEventsProvider),
               items: _past,
               expanded: _pastExpanded,
               onSeeMore: () => setState(() => _pastExpanded = true),
@@ -178,6 +190,7 @@ class _MyEventsScreenState extends ConsumerState<MyEventsScreen> {
             const SizedBox(height: 20),
             _NearbySection(
               async: nearby,
+              onRetry: () => ref.invalidate(eventsProvider),
               expanded: _nearbyExpanded,
               onSeeMore: () => setState(() => _nearbyExpanded = true),
               onTap: _openDetail,
@@ -194,12 +207,14 @@ class _Section extends StatelessWidget {
   const _Section({
     required this.title,
     required this.async,
+    required this.onRetry,
     required this.items,
     required this.expanded,
     required this.onSeeMore,
     required this.cardBuilder,
   });
   final AsyncValue<MyEvents> async;
+  final VoidCallback onRetry;
   final String title;
   final List<WorkshopItem> Function(MyEvents) items;
   final bool expanded;
@@ -210,7 +225,7 @@ class _Section extends StatelessWidget {
   Widget build(BuildContext context) {
     return async.when(
       loading: () => const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator(color: AppColors.primary))),
-      error: (e, _) => Padding(padding: const EdgeInsets.all(16), child: Text('$e')),
+      error: (e, _) => LoadError(error: e, what: 'your events', onRetry: onRetry),
       data: (m) {
         final all = items(m);
         if (all.isEmpty) {
@@ -244,12 +259,14 @@ class _Section extends StatelessWidget {
 class _NearbySection extends StatelessWidget {
   const _NearbySection({
     required this.async,
+    required this.onRetry,
     required this.expanded,
     required this.onSeeMore,
     required this.onTap,
     required this.onJoin,
   });
   final AsyncValue<List<WorkshopItem>> async;
+  final VoidCallback onRetry;
   final bool expanded;
   final VoidCallback onSeeMore;
   final void Function(int) onTap;
@@ -259,7 +276,7 @@ class _NearbySection extends StatelessWidget {
   Widget build(BuildContext context) {
     return async.when(
       loading: () => const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator(color: AppColors.primary))),
-      error: (e, _) => Padding(padding: const EdgeInsets.all(16), child: Text('$e')),
+      error: (e, _) => LoadError(error: e, what: 'events nearby', onRetry: onRetry),
       data: (loaded) {
         // Only events still open to join: not started, not mine, not already joined or asked.
         // Open to join until it ends, also while it runs (BUG-126).

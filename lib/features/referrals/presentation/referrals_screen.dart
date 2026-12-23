@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/load_error.dart';
 import '../../feed/data/post_models.dart' show relativeTime;
 import '../../home/presentation/widgets/home_widgets.dart';
 import '../data/invite_rules.dart';
@@ -120,7 +121,7 @@ class ReferralsScreen extends ConsumerWidget {
     } on DioException catch (e) {
       // The server's own reason (e.g. today's limit, or a field it rejected).
       final err = ApiException.fromDio(e);
-      if (context.mounted) _say(context, err.statusCode == 400 ? err.message : "Couldn't record the invite");
+      if (context.mounted) _say(context, err.statusCode == 400 ? err.message : errorText(e, fallback: "Couldn't record the invite"));
     } catch (_) {
       if (context.mounted) _say(context, "Couldn't record the invite");
     }
@@ -141,7 +142,7 @@ class ReferralsScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-        error: (e, _) => Center(child: OutlinedButton(onPressed: () => ref.invalidate(referralsProvider), child: const Text('Retry'))),
+        error: (e, _) => LoadError(error: e, what: 'your referrals', onRetry: () => ref.invalidate(referralsProvider)),
         data: (s) => RefreshIndicator(
           color: AppColors.primary,
           onRefresh: () => ref.refresh(referralsProvider.future),

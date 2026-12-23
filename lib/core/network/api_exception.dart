@@ -1,12 +1,16 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 
-/// Shown whenever the app could not complete a round-trip to the server, whatever the
-/// underlying transport failure was.
-const String offlineMessage = 'Your internet seems to be a bit wonky.';
+import 'network_failure.dart';
 
 /// Normalised API error with a user-presentable message.
 class ApiException implements Exception {
-  ApiException(this.message, {this.statusCode, this.details, this.code});
+  ApiException(this.message, {this.statusCode, this.details, this.code, this.network, this.isGeneric = false});
+
+  /// Shown when there is nothing better to say. No reason from a bug in the app or a fault in the
+  /// server ever reaches the member: it means nothing to them.
+  static const somethingWrong = 'Something went wrong. Please try again.';
+  static const serverFault = 'Something went wrong on our side. Please try again in a minute.';
 
   final String message;
   final int? statusCode;
@@ -15,14 +19,27 @@ class ApiException implements Exception {
   /// The server's stable name for the error, when it sends one (e.g. [addressProofRequired]).
   final String? code;
 
+  /// Set when the request got no usable reply; [message] then says why (no internet, server
+  /// unreachable, …).
+  final NetworkFailure? network;
+
+  /// [message] says nothing about what happened, so a screen's own words are better.
+  final bool isGeneric;
+
   /// The member must upload an address proof first (BUG-084).
   static const addressProofRequired = 'ADDRESS_PROOF_REQUIRED';
 
   factory ApiException.fromDio(DioException e) {
+    final network = NetworkFailure.of(e);
+    if (network != null) {
+      return ApiException(network.message, statusCode: e.response?.statusCode, network: network);
+    }
     final response = e.response;
     if (response != null) {
       final data = response.data;
-      String message = 'Something went wrong';
+      final status = response.statusCode ?? 0;
+      if (status >= 500) return ApiException(serverFault, statusCode: status, isGeneric: true);
+      String? message;
       Object? details;
       String? code;
       if (data is Map) {
@@ -34,12 +51,10 @@ class ApiException implements Exception {
         final fieldMsg = _firstFieldError(details);
         if (fieldMsg != null) message = fieldMsg;
       }
-      return ApiException(message, statusCode: response.statusCode, details: details, code: code);
+      return ApiException(message ?? somethingWrong,
+          statusCode: status, details: details, code: code, isGeneric: message == null);
     }
-    // No response at all: the request never reached the server, or the reply never came back.
-    // Timeout, DNS failure, refused socket and bad certificate are all the same thing to the
-    // person holding the phone, so they get one message instead of Dio's internal wording.
-    return ApiException(offlineMessage);
+    return ApiException(somethingWrong, isGeneric: true);
   }
 
   /// Whatever a repository threw, as an [ApiException] — some repositories pass Dio's errors
@@ -47,7 +62,9 @@ class ApiException implements Exception {
   factory ApiException.from(Object e) {
     if (e is ApiException) return e;
     if (e is DioException) return ApiException.fromDio(e);
-    return ApiException('Something went wrong');
+    // Not from the server: a fault in the app. Its text is for us, so it goes to the log.
+    debugPrint('Unexpected error: $e');
+    return ApiException(somethingWrong, isGeneric: true);
   }
 
   /// Each field the server rejected, with its message (zod `fieldErrors`).
@@ -84,3 +101,15 @@ class ApiException implements Exception {
   @override
   String toString() => message;
 }
+
+/// What to tell the member when [error] stopped something: the connection problem, or the reason
+/// the server gave ("This event is full"). With neither, [fallback] ("Could not join event").
+/// Use this, never `'$error'`, which can be a developer's text.
+String errorText(Object error, {String? fallback}) {
+  final e = ApiException.from(error);
+  return e.isGeneric ? fallback ?? e.message : e.message;
+}
+
+/// Many repositories let Dio's errors through, and some screens show an error as text: this
+/// makes that text the member's message instead of Dio's own wording.
+void showFriendlyDioErrors() => DioException.readableStringBuilder = (e) => ApiException.fromDio(e).message;

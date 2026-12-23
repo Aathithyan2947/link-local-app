@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/email_code_dialog.dart';
+import '../../../core/widgets/email_typo_hint.dart';
 import '../../../core/widgets/error_banner.dart';
+import '../../../core/widgets/load_error.dart';
 import '../data/profile_repository.dart';
 
 /// "Your Email" — Manage your Email. Matches the mockup: registered address + Change/Remove,
@@ -49,7 +52,7 @@ class _ManageEmailScreenState extends ConsumerState<ManageEmailScreen> {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Email verified and saved')));
       }
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = errorText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -80,7 +83,7 @@ class _ManageEmailScreenState extends ConsumerState<ManageEmailScreen> {
       ref.invalidate(myProfileProvider);
       await ref.read(myProfileProvider.future);
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = errorText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -92,11 +95,17 @@ class _ManageEmailScreenState extends ConsumerState<ManageEmailScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Email address'),
-        content: TextField(
-          controller: controller,
-          keyboardType: TextInputType.emailAddress,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: 'you@example.com'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: controller,
+              keyboardType: TextInputType.emailAddress,
+              autofocus: true,
+              decoration: const InputDecoration(hintText: 'you@example.com'),
+            ),
+            EmailTypoHint(controller: controller),
+          ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
@@ -121,7 +130,7 @@ class _ManageEmailScreenState extends ConsumerState<ManageEmailScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-        error: (e, _) => Center(child: Padding(padding: const EdgeInsets.all(24), child: ErrorBanner(message: e.toString()))),
+        error: (e, _) => LoadError(error: e, what: 'your email', onRetry: () => ref.invalidate(myProfileProvider)),
         data: (p) {
           final email = p.email;
           return Padding(

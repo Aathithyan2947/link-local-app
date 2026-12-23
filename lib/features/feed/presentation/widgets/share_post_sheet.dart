@@ -5,10 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/network/api_exception.dart';
+import '../../../../core/network/network_failure.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/load_error.dart';
 import '../../../discovery/data/block_overrides.dart';
 import '../../../home/presentation/widgets/home_widgets.dart';
 import '../../../members/data/members_repository.dart';
+import '../../../messages/data/chat_outbox.dart' show newClientId;
 import '../../../messages/data/message_models.dart';
 import '../../../messages/data/messages_repository.dart';
 import '../../data/feed_repository.dart';
@@ -64,6 +67,9 @@ class _SharePostSheetState extends ConsumerState<SharePostSheet> {
   final _note = TextEditingController();
   final _picked = <int, String>{}; // user id → name, in the order picked
   bool _sending = false;
+
+  /// Each person's message keeps its own id, so trying again never sends it to them twice.
+  final _clientIds = <int, String>{};
 
   // People from the Members directory (same visibility and block rules as the Members list),
   // so someone with no chats isn't stuck (BUG-061). Without a search it's the session-cached
@@ -128,6 +134,7 @@ class _SharePostSheetState extends ConsumerState<SharePostSheet> {
     final note = _note.text.trim();
     final sentTo = <String>[];
     final failed = <String, String>{}; // name → reason
+    String? noConnection;
 
     for (final MapEntry(key: id, value: name) in _picked.entries) {
       try {
@@ -137,14 +144,26 @@ class _SharePostSheetState extends ConsumerState<SharePostSheet> {
           messageType: 'direct',
           entityType: widget.entityType,
           entityId: widget.entityId,
+          clientId: _clientIds[id] ??= newClientId(),
         );
         sentTo.add(name);
         ref.invalidate(threadProvider(id));
       } on DioException catch (e) {
         final err = ApiException.fromDio(e);
-        failed[name] = err.statusCode == 403 || err.statusCode == 404 ? err.message : 'Something went wrong';
-      } catch (_) {
-        failed[name] = 'Something went wrong';
+        // Nothing got out: the rest would only wait to fail the same way.
+        if (TransportError.of(e)?.sent == false) {
+          noConnection = err.message;
+          break;
+        }
+        failed[name] = err.message;
+      } catch (e) {
+        failed[name] = errorText(e);
+      }
+    }
+
+    if (noConnection != null) {
+      for (final name in _picked.values.where((n) => !sentTo.contains(n))) {
+        failed.putIfAbsent(name, () => noConnection!);
       }
     }
 
@@ -169,8 +188,8 @@ class _SharePostSheetState extends ConsumerState<SharePostSheet> {
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         content: Text(
-          sentTo.isEmpty && failed.values.every((why) => why == 'Something went wrong')
-              ? 'Could not share'
+          sentTo.isEmpty && failed.values.every((why) => why == noConnection)
+              ? noConnection!
               : parts.join('\n'),
         ),
       ));
@@ -222,12 +241,7 @@ class _SharePostSheetState extends ConsumerState<SharePostSheet> {
             Expanded(
               child: async.when(
                 loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-                error: (e, _) => Center(
-                  child: TextButton(
-                    onPressed: () => ref.invalidate(conversationsProvider),
-                    child: const Text("Couldn't load your chats — retry"),
-                  ),
-                ),
+                error: (e, _) => LoadError(error: e, what: 'your chats', onRetry: () => ref.invalidate(conversationsProvider)),
                 data: (all) {
                   final chats = q.isEmpty ? all : all.where((c) => c.otherName.toLowerCase().contains(q)).toList();
                   // Anyone already in a chat is listed there once, not again below.

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/load_error.dart';
 import '../data/orders_repository.dart';
 import 'my_orders_screen.dart';
 import 'order_tracking_screen.dart';
@@ -41,7 +42,7 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-        error: (e, _) => Center(child: OutlinedButton(onPressed: () => ref.invalidate(incomingOrdersProvider), child: const Text('Retry'))),
+        error: (e, _) => LoadError(error: e, what: 'your orders', onRetry: () => ref.invalidate(incomingOrdersProvider)),
         data: (orders) {
           final history = orders.where((o) => _historyStatuses.contains(o.status)).toList();
           if (history.isEmpty) return const Center(child: Text('No past orders yet.'));

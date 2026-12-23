@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../data/profile_repository.dart';
 import '../login_security_screen.dart';
@@ -111,7 +112,7 @@ class _ContactFieldSheetState extends ConsumerState<_ContactFieldSheet> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = e.toString();
+          _error = errorText(e);
         });
       }
     }

@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/navigation/push_guard.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/load_error.dart';
 import '../../discovery/presentation/service_provider_detail_screen.dart';
 import '../../discovery/presentation/user_profile_screen.dart';
 import '../../home/presentation/widgets/home_widgets.dart';
@@ -98,7 +100,7 @@ class _MembersScreenState extends ConsumerState<MembersScreen> {
     } catch (e) {
       if (!mounted || generation != _generation) return;
       setState(() {
-        _error = e.toString();
+        _error = errorText(e);
         _loading = false;
       });
     }
@@ -189,15 +191,7 @@ class _MembersScreenState extends ConsumerState<MembersScreen> {
 
   Widget _list() {
     if (_error != null && _items.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.error)),
-            TextButton(onPressed: _reload, child: const Text('Retry')),
-          ],
-        ),
-      );
+      return LoadError.message(_error!, onRetry: _reload);
     }
     if (_items.isEmpty) {
       return _loading

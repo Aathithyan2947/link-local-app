@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/dio_client.dart';
+import '../../../core/network/network_failure.dart';
 import 'auth_models.dart';
 
 class AuthRepository {
@@ -29,7 +30,7 @@ class AuthRepository {
         if (referralCode != null && referralCode.isNotEmpty) 'referralCode': referralCode,
         'referralSourceId': ?referralSourceId,
         'otp': ?otp,
-      });
+      }, options: NoReply.tryAgain.options); // if it did go through, the server says to log in
       return AuthResult.fromJson(res.data['data'] as Map<String, dynamic>);
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
@@ -41,7 +42,7 @@ class AuthRepository {
       final res = await _dio.post('/auth/login', data: {
         'identifier': identifier,
         'password': password,
-      });
+      }, options: NoReply.resend.options);
       return AuthResult.fromJson(res.data['data'] as Map<String, dynamic>);
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
@@ -71,7 +72,7 @@ class AuthRepository {
         if (email != null && email.isNotEmpty) 'email': email,
         'purpose': purpose,
         if (name != null && name.isNotEmpty) 'name': name,
-      });
+      }, options: NoReply.tryAgain.options); // not resent: only the newest code works
       return res.data['data']?['devOtp'] as String?;
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
@@ -96,7 +97,7 @@ class AuthRepository {
         if (name != null && name.isNotEmpty) 'name': name,
         if (referralCode != null && referralCode.isNotEmpty) 'referralCode': referralCode,
         'referralSourceId': ?referralSourceId,
-      });
+      }, options: NoReply.tryAgain.options);
       return AuthResult.fromJson(res.data['data'] as Map<String, dynamic>);
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
@@ -108,7 +109,8 @@ class AuthRepository {
   /// code only from servers that don't really send email (local testing).
   Future<String?> requestPasswordReset(String identifier) async {
     try {
-      final res = await _dio.post('/auth/password/forgot', data: {'identifier': identifier});
+      final res = await _dio.post('/auth/password/forgot',
+          data: {'identifier': identifier}, options: NoReply.tryAgain.options);
       return res.data['data']?['devOtp'] as String?;
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
@@ -117,7 +119,8 @@ class AuthRepository {
 
   Future<void> resetPassword({required String identifier, required String otp, required String newPassword}) async {
     try {
-      await _dio.post('/auth/password/reset', data: {'identifier': identifier, 'otp': otp, 'newPassword': newPassword});
+      await _dio.post('/auth/password/reset',
+          data: {'identifier': identifier, 'otp': otp, 'newPassword': newPassword}, options: NoReply.tryAgain.options);
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
     }

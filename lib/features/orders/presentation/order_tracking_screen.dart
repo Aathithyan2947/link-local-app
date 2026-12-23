@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/load_error.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../payments/presentation/payment_method_screen.dart';
 import '../../payments/data/payment_charge.dart';
@@ -65,7 +66,7 @@ class OrderTrackingScreen extends ConsumerWidget {
             ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-        error: (_, _) => Center(child: OutlinedButton(onPressed: () => ref.invalidate(orderByIdProvider(orderId)), child: const Text('Retry'))),
+        error: (e, _) => LoadError(error: e, what: 'this order', onRetry: () => ref.invalidate(orderByIdProvider(orderId))),
         data: (o) => ListView(
           padding: const EdgeInsets.all(20),
           children: [

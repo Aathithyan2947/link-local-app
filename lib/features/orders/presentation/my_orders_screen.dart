@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/load_error.dart';
 import '../../home/presentation/widgets/home_widgets.dart';
 import '../data/order_models.dart';
 import 'widgets/order_payment_status.dart';
@@ -25,7 +26,7 @@ class MyOrdersScreen extends ConsumerWidget {
       appBar: AppBar(title: Text(title)),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-        error: (e, _) => Center(child: OutlinedButton(onPressed: () => ref.invalidate(myOrdersProvider), child: const Text('Retry'))),
+        error: (e, _) => LoadError(error: e, what: 'your orders', onRetry: () => ref.invalidate(myOrdersProvider)),
         data: (all) {
           final sp = spProfileId;
           final orders = sp == null ? all : ordersWithProvider(all, sp);

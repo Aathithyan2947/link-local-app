@@ -238,7 +238,7 @@ class _AddressCaptureScreenState extends ConsumerState<AddressCaptureScreen> {
       }
       if (mounted) setState(() => _fields = fields);
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = errorText(e));
     } finally {
       if (mounted) setState(() => _fieldsLoading = false);
     }
@@ -339,7 +339,7 @@ class _AddressCaptureScreenState extends ConsumerState<AddressCaptureScreen> {
                 'Check the details below, or pin your building on the map.',
       );
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = errorText(e));
     } finally {
       if (mounted) setState(() => _searching = false);
     }
@@ -482,7 +482,7 @@ class _AddressCaptureScreenState extends ConsumerState<AddressCaptureScreen> {
       final fix = await _deviceFix();
       await _resolveLocation(fix.latitude, fix.longitude, origin: _Origin.currentLocation, fix: fix);
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = errorText(e));
     } finally {
       if (mounted) setState(() => _locating = false);
     }
@@ -862,7 +862,7 @@ class _AddressCaptureScreenState extends ConsumerState<AddressCaptureScreen> {
         context.go(Routes.verifyAddress);
       }
     } catch (e) {
-      setSheet(() => _error = e.toString());
+      setSheet(() => _error = errorText(e));
     }
   }
 
@@ -1075,7 +1075,15 @@ class _AddressCaptureScreenState extends ConsumerState<AddressCaptureScreen> {
                   _label('City', required: true),
                   citiesAsync.when(
                     loading: () => const LinearProgressIndicator(),
-                    error: (e, _) => const Text('Failed to load cities', style: TextStyle(color: AppColors.error)),
+                    error: (e, _) => Row(
+                      children: [
+                        Expanded(
+                          child: Text(errorText(e, fallback: "We couldn't load the cities"),
+                              style: const TextStyle(color: AppColors.error)),
+                        ),
+                        TextButton(onPressed: () => ref.invalidate(citiesProvider), child: const Text('Try again')),
+                      ],
+                    ),
                     data: (cities) => DropdownButtonFormField<City>(
                       initialValue: cities.contains(_city) ? _city : null,
                       isExpanded: true,

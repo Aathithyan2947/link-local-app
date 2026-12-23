@@ -1,15 +1,20 @@
 import 'dart:async';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/push/push_notifications.dart' show clearChatNotification;
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/load_error.dart';
+import '../../../core/widgets/refresh_while_visible.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../discovery/data/block_overrides.dart';
 import '../../discovery/presentation/block_action.dart';
+import '../../notifications/data/notifications_repository.dart' as bell;
+import '../data/chat_outbox.dart';
+import '../data/chat_thread.dart';
 import '../data/message_models.dart';
 import '../../../core/navigation/push_guard.dart';
 import '../../feed/data/post_models.dart' show postTypeLabel;
@@ -21,7 +26,10 @@ import '../data/messages_repository.dart';
 
 /// How often an open chat looks for new messages. Pushes refresh it at once where they work;
 /// this covers iOS (no push yet) and missed pushes.
-const chatRefreshEvery = Duration(seconds: 5);
+const chatRefreshEvery = Duration(seconds: 3);
+
+/// The longest message the server takes.
+const chatMessageMax = 4000;
 
 /// One-to-one chat — the "Private Message" frame. Supports a starter message
 /// (e.g. an enquiry from a listing) via [starter].
@@ -46,113 +54,97 @@ class ChatScreen extends ConsumerStatefulWidget {
   ConsumerState<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObserver {
+class _ChatScreenState extends ConsumerState<ChatScreen> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
-  bool _sending = false;
-
-  Timer? _poll;
+  bool _loadingOlder = false;
+  Object? _olderError;
+  bool _tooLong = false;
   int? _previousOpenChat;
+
+  ChatThreadNotifier get _thread => ref.read(threadProvider(widget.otherUserId).notifier);
+  ChatOutbox get _outbox => ref.read(outboxProvider(widget.otherUserId).notifier);
 
   @override
   void initState() {
     super.initState();
     _previousOpenChat = openChatUserId.value;
     openChatUserId.value = widget.otherUserId;
-    WidgetsBinding.instance.addObserver(this);
-    // The thread is cached for the session: show what's there at once and load the latest, so a
-    // chat reopened after new messages arrived shows them (they used to appear only after a send).
-    WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
-    _poll = Timer.periodic(chatRefreshEvery, (_) => _refresh());
-    // Loading the thread marks it read on the server, so refresh the unread counts (the
-    // conversation list, Home's badge, the profile's Messages count) when it's here or has
-    // changed — however the chat was opened. Unchanged refreshes cost nothing more.
+    clearChatNotification(widget.otherUserId).ignore();
+    // The chat is kept for the session: show what's there at once and load the latest, so a chat
+    // reopened after new messages arrived shows them (they used to appear only after a send).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _thread.refresh(newestPage: true);
+    });
+    // Loading the chat marks it read on the server, along with its notifications, so the counts
+    // (the chat list, the bell, the profile's Messages) are refreshed when it's here and when
+    // something new from them came, however the chat was opened. Nothing new costs nothing more.
     ref.listenManual<AsyncValue<ChatThread>>(threadProvider(widget.otherUserId), (prev, next) {
       if (!next.hasValue || next.isLoading) return;
       final before = prev?.value;
-      if (before != null && _sameMessages(before, next.requireValue)) return;
+      if (before != null && _lastFromThem(before) == _lastFromThem(next.requireValue)) return;
       Future.microtask(() {
         if (!mounted) return;
         ref
           ..invalidate(conversationsProvider)
-          ..invalidate(unreadCountProvider);
+          ..invalidate(unreadCountProvider)
+          ..invalidate(bell.notificationsProvider)
+          ..invalidate(bell.unreadCountProvider);
+        clearChatNotification(widget.otherUserId).ignore();
       });
     }, fireImmediately: true);
   }
 
   @override
   void dispose() {
-    _poll?.cancel();
-    WidgetsBinding.instance.removeObserver(this);
     if (openChatUserId.value == widget.otherUserId) openChatUserId.value = _previousOpenChat;
     _input.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refresh();
-  }
+  int? _lastFromThem(ChatThread t) => t.messages.where((m) => m.senderId == t.otherId).lastOrNull?.id;
 
-  static bool _sameMessages(ChatThread a, ChatThread b) =>
-      a.messages.length == b.messages.length &&
-      (a.messages.isEmpty || a.messages.last.id == b.messages.last.id);
-
-  /// Reloads the thread while this chat is what the member is looking at: the app on screen and
-  /// no other screen of ours over it.
-  void _refresh() {
-    if (!mounted || _sending) return;
-    // Still on screen while merely inactive (a system prompt or banner over it); not when hidden.
-    final life = WidgetsBinding.instance.lifecycleState;
-    if (life == AppLifecycleState.paused || life == AppLifecycleState.hidden || life == AppLifecycleState.detached) {
-      return;
-    }
-    if (ModalRoute.of(context)?.isCurrent == false) return;
-    if (ref.read(threadProvider(widget.otherUserId)).isLoading) return;
-    ref.invalidate(threadProvider(widget.otherUserId));
-  }
-
-  Future<void> _send() async {
+  void _send() {
     final text = _input.text.trim();
     if (text.isEmpty) return;
-    setState(() => _sending = true);
-    try {
-      await ref.read(messagesRepositoryProvider).send(
-            receiverId: widget.otherUserId,
-            content: text,
-            messageType: widget.messageType,
-            entityType: widget.entityType,
-            entityId: widget.entityId,
-          );
-      if (!mounted) return;
-      _input.clear();
-      ref.invalidate(threadProvider(widget.otherUserId));
-      ref.invalidate(conversationsProvider);
-      await ref.read(threadProvider(widget.otherUserId).future);
-      // Back to the newest message, where the one just sent is.
-      if (mounted && _scroll.hasClients) {
-        unawaited(_scroll.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut));
-      }
-    } on DioException catch (e) {
-      if (!mounted) return;
-      final err = ApiException.fromDio(e);
-      // 403: a block happened while the chat was open — say so and switch to the blocked bar.
-      if (err.statusCode == 403) refreshChatAfterBlock(ref, widget.otherUserId);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(err.statusCode == 403 ? err.message : 'Could not send')),
-      );
-    } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not send')));
-    } finally {
-      if (mounted) setState(() => _sending = false);
+    if (text.length > chatMessageMax) {
+      setState(() => _tooLong = true);
+      return;
     }
+    _input.clear();
+    _outbox.send(text, messageType: widget.messageType, entityType: widget.entityType, entityId: widget.entityId);
+    // Back to the newest message, where the one just written is.
+    if (_scroll.hasClients) {
+      unawaited(_scroll.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut));
+    }
+  }
+
+  Future<void> _loadOlder() async {
+    if (_loadingOlder || !mounted) return;
+    setState(() {
+      _loadingOlder = true;
+      _olderError = null;
+    });
+    try {
+      await _thread.loadOlder();
+    } catch (e) {
+      _olderError = e;
+    }
+    if (mounted) setState(() => _loadingOlder = false);
   }
 
   @override
   Widget build(BuildContext context) {
-    final meId = ref.watch(authControllerProvider).user?.id;
     final async = ref.watch(threadProvider(widget.otherUserId));
+    final thread = async.value;
+    final messages = thread?.messages ?? const <ChatMessage>[];
+    // Sent ones wait here until the chat has them.
+    final there = {for (final m in messages) m.id};
+    final outgoing = [
+      for (final m in ref.watch(outboxProvider(widget.otherUserId)))
+        if (!there.contains(m.messageId)) m,
+    ];
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -161,85 +153,80 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
           children: [
             Avatar(name: widget.otherName, photoUrl: widget.otherPhoto, radius: 16),
             const SizedBox(width: 10),
-            Text(widget.otherName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            Expanded(
+              child: Text(widget.otherName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            ),
           ],
         ),
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: async.when(
-              loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-              error: (e, _) => Center(
-                  child: OutlinedButton(onPressed: () => ref.invalidate(threadProvider(widget.otherUserId)), child: const Text('Retry'))),
-              data: (thread) {
-                if (thread.messages.isEmpty) {
-                  return const Center(child: Text('Say hello 👋', style: TextStyle(color: AppColors.textMuted)));
-                }
-                // Newest at the bottom, where the chat opens and stays as messages arrive (a
-                // reversed list keeps its place from the bottom while you read older ones).
-                return ListView.builder(
-                  controller: _scroll,
-                  reverse: true,
-                  padding: const EdgeInsets.all(16),
-                  itemCount: thread.messages.length,
-                  itemBuilder: (_, i) {
-                    final m = thread.messages[thread.messages.length - 1 - i];
-                    final mine = m.senderId == meId;
-                    return Align(
-                      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.72),
-                        decoration: BoxDecoration(
-                          color: mine ? AppColors.primary : AppColors.surface,
-                          borderRadius: BorderRadius.only(
-                            topLeft: const Radius.circular(14),
-                            topRight: const Radius.circular(14),
-                            bottomLeft: Radius.circular(mine ? 14 : 2),
-                            bottomRight: Radius.circular(mine ? 2 : 14),
-                          ),
-                          border: mine ? null : Border.all(color: AppColors.border),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // A shared post or event: the sender's note (if they wrote one) over
-                            // a preview that opens it.
-                            if (m.content != m.sharePlaceholder)
-                              Text(m.content,
-                                  style: TextStyle(color: mine ? Colors.white : AppColors.textPrimary, fontSize: 14)),
-                            if (m.isSharedPost) ...[
-                              if (m.content != m.sharePlaceholder) const SizedBox(height: 8),
-                              SharedPostBubble(postId: m.entityId!, post: m.post),
-                            ],
-                            if (m.isSharedEvent) ...[
-                              if (m.content != m.sharePlaceholder) const SizedBox(height: 8),
-                              SharedEventBubble(eventId: m.entityId!, event: m.event),
-                            ],
-                            if (m.createdAt != null) ...[
-                              const SizedBox(height: 2),
-                              Text(DateFormat('h:mm a').format(m.createdAt!),
-                                  style: TextStyle(
-                                      color: mine ? Colors.white70 : AppColors.textMuted, fontSize: 10)),
-                            ],
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                );
-              },
+      body: RefreshWhileVisible(
+        every: chatRefreshEvery,
+        onRefresh: () => _thread.refresh(),
+        onReturn: () => _thread.refresh(newestPage: true),
+        child: Column(
+          children: [
+            Expanded(
+              // A refresh that fails keeps the messages on screen.
+              child: thread == null && outgoing.isEmpty
+                  ? async.hasError && !async.isLoading
+                      ? LoadError(
+                          error: async.error!,
+                          what: 'this chat',
+                          onRetry: () => ref.invalidate(threadProvider(widget.otherUserId)))
+                      : const Center(child: CircularProgressIndicator(color: AppColors.primary))
+                  : messages.isEmpty && outgoing.isEmpty
+                      ? const Center(child: Text('Say hello 👋', style: TextStyle(color: AppColors.textMuted)))
+                      : _list(messages, outgoing, hasMore: thread?.hasMore ?? false),
             ),
-          ),
-          switch (async.value) {
-            final ChatThread t when _blockedByMe(t) || t.blockedByThem =>
-              _BlockedBar(thread: t, name: widget.otherName, byMe: _blockedByMe(t)),
-            _ => _composer(),
-          },
-        ],
+            switch (thread) {
+              final ChatThread t when _blockedByMe(t) || t.blockedByThem =>
+                _BlockedBar(thread: t, name: widget.otherName, byMe: _blockedByMe(t)),
+              _ => _composer(),
+            },
+          ],
+        ),
       ),
+    );
+  }
+
+  /// Newest at the bottom, where the chat opens and stays as messages arrive (a reversed list
+  /// keeps its place from the bottom while you read older ones). Reaching the top loads more.
+  Widget _list(List<ChatMessage> messages, List<OutgoingMessage> outgoing, {required bool hasMore}) {
+    final meId = ref.watch(authControllerProvider).user?.id;
+    final count = outgoing.length + messages.length;
+    // Why it wasn't sent is said once, under the last one.
+    final lastFailed = outgoing.where((m) => m.state == SendState.failed).lastOrNull;
+    return ListView.builder(
+      controller: _scroll,
+      reverse: true,
+      padding: const EdgeInsets.all(16),
+      itemCount: count + (hasMore ? 1 : 0),
+      itemBuilder: (_, i) {
+        if (i == count) {
+          // Built only once it's nearly on screen.
+          if (_olderError == null) WidgetsBinding.instance.addPostFrameCallback((_) => _loadOlder());
+          return _OlderMessages(error: _olderError, onRetry: _loadOlder);
+        }
+        if (i < outgoing.length) {
+          final m = outgoing[outgoing.length - 1 - i];
+          return _Bubble(
+            message: ChatMessage(id: 0, senderId: meId ?? 0, content: m.content, createdAt: m.createdAt),
+            mine: true,
+            state: m.state == SendState.sent && i > 0 ? null : m.state,
+            why: identical(m, lastFailed)
+                ? errorText(m.error!)
+                : null,
+            onRetry: _outbox.retry,
+            onDelete: () => _outbox.discard(m.clientId),
+          );
+        }
+        final m = messages[messages.length - 1 - (i - outgoing.length)];
+        final mine = m.senderId == meId;
+        return _Bubble(message: m, mine: mine, state: mine && i == 0 ? SendState.sent : null);
+      },
     );
   }
 
@@ -254,24 +241,155 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
             color: AppColors.surface,
             border: Border(top: BorderSide(color: AppColors.border)),
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
-                child: TextField(
-                  controller: _input,
-                  minLines: 1,
-                  maxLines: 4,
-                  decoration: const InputDecoration(hintText: 'Message…', isDense: true, border: InputBorder.none),
-                ),
-              ),
-              IconButton(
-                onPressed: _sending ? null : _send,
-                icon: _sending
-                    ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.send_rounded, color: AppColors.primary),
+              // Here, not in a snack bar: that would cover the message box.
+              if (_tooLong)
+                const Text('Your message is too long. Keep it under 4,000 characters.',
+                    style: TextStyle(color: AppColors.error, fontSize: 12.5)),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _input,
+                      minLines: 1,
+                      maxLines: 4,
+                      onChanged: (_) {
+                        if (_tooLong) setState(() => _tooLong = false);
+                      },
+                      decoration: const InputDecoration(hintText: 'Message…', isDense: true, border: InputBorder.none),
+                    ),
+                  ),
+                  IconButton(onPressed: _send, icon: const Icon(Icons.send_rounded, color: AppColors.primary)),
+                ],
               ),
             ],
           ),
+        ),
+      );
+}
+
+/// One message. Mine also say how sending went ([state]): the newest one "Sent", and any that
+/// is on its way or didn't make it.
+class _Bubble extends StatelessWidget {
+  const _Bubble({required this.message, required this.mine, this.state, this.why, this.onRetry, this.onDelete});
+  final ChatMessage message;
+  final bool mine;
+  final SendState? state;
+
+  /// Why it wasn't sent.
+  final String? why;
+  final VoidCallback? onRetry;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = message;
+    final failed = state == SendState.failed;
+    final bubble = Container(
+      margin: EdgeInsets.only(bottom: state == null ? 8 : 0),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.72),
+      decoration: BoxDecoration(
+        color: mine ? AppColors.primary : AppColors.surface,
+        borderRadius: BorderRadius.only(
+          topLeft: const Radius.circular(14),
+          topRight: const Radius.circular(14),
+          bottomLeft: Radius.circular(mine ? 14 : 2),
+          bottomRight: Radius.circular(mine ? 2 : 14),
+        ),
+        border: mine ? null : Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // A shared post or event: the sender's note (if they wrote one) over a preview that
+          // opens it.
+          if (m.content != m.sharePlaceholder)
+            Text(m.content, style: TextStyle(color: mine ? Colors.white : AppColors.textPrimary, fontSize: 14)),
+          if (m.isSharedPost) ...[
+            if (m.content != m.sharePlaceholder) const SizedBox(height: 8),
+            SharedPostBubble(postId: m.entityId!, post: m.post),
+          ],
+          if (m.isSharedEvent) ...[
+            if (m.content != m.sharePlaceholder) const SizedBox(height: 8),
+            SharedEventBubble(eventId: m.entityId!, event: m.event),
+          ],
+          if (m.createdAt != null) ...[
+            const SizedBox(height: 2),
+            Text(DateFormat('h:mm a').format(m.createdAt!),
+                style: TextStyle(color: mine ? Colors.white70 : AppColors.textMuted, fontSize: 10)),
+          ],
+        ],
+      ),
+    );
+    if (state == null) return Align(alignment: mine ? Alignment.centerRight : Alignment.centerLeft, child: bubble);
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Opacity(
+            opacity: state == SendState.sent ? 1 : 0.6,
+            child: failed ? GestureDetector(onTap: onRetry, child: bubble) : bubble,
+          ),
+          if (why case final why?)
+            Container(
+              constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.72),
+              padding: const EdgeInsets.only(top: 4, right: 6),
+              child: Text(why,
+                  textAlign: TextAlign.right, style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+            ),
+          if (failed)
+            Wrap(
+              alignment: WrapAlignment.end,
+              children: [
+                _link('Not sent. Tap to retry', AppColors.error, onRetry),
+                _link('Delete', AppColors.textSecondary, onDelete),
+              ],
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(top: 3, right: 2, bottom: 8),
+              child: Text(state == SendState.sending ? 'Sending…' : 'Sent',
+                  style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _link(String text, Color color, VoidCallback? onTap) => TextButton(
+        onPressed: onTap,
+        style: TextButton.styleFrom(
+          foregroundColor: color,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          minimumSize: const Size(0, 36),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        ),
+        child: Text(text),
+      );
+}
+
+/// Above the oldest message here while the ones before it load, or when they couldn't.
+class _OlderMessages extends StatelessWidget {
+  const _OlderMessages({required this.error, required this.onRetry});
+  final Object? error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Center(
+          child: error == null
+              ? const SizedBox(
+                  height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary))
+              : TextButton(
+                  onPressed: onRetry,
+                  child: const Text("We couldn't load older messages. Try again", style: TextStyle(fontSize: 12.5))),
         ),
       );
 }

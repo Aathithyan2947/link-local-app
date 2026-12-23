@@ -2,13 +2,16 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:link_local/core/network/api_exception.dart';
 import 'package:link_local/core/network/dio_client.dart';
+import 'package:link_local/core/network/network_failure.dart';
 import 'package:link_local/core/theme/app_theme.dart';
 import 'package:link_local/features/payments/data/payment_charge.dart';
 import 'package:link_local/features/payments/data/payments_repository.dart';
 import 'package:link_local/features/payments/data/razorpay_checkout.dart';
 import 'package:link_local/features/payments/presentation/payment_failed_screen.dart';
 import 'package:link_local/features/payments/presentation/payment_method_screen.dart';
+import 'package:link_local/features/payments/presentation/payment_notice_screen.dart';
 import 'package:link_local/features/payments/presentation/payment_success_screen.dart';
 
 PaymentIntent _intent(String status, {String gateway = 'razorpay', String? reason, int amount = 25000}) => PaymentIntent(
@@ -37,6 +40,8 @@ class _Server implements PaymentsRepository {
   final starts = <PaymentCharge>[];
   final verifies = <Map<String, String?>>[];
   int fetches = 0;
+  /// Thrown instead of answering verify, when set.
+  Object? verifyError;
 
   @override
   Future<PaymentIntent> start(PaymentCharge charge) async {
@@ -47,6 +52,7 @@ class _Server implements PaymentsRepository {
   @override
   Future<PaymentIntent> verify(int id, {required String orderId, String paymentId = '', String? signature}) async {
     verifies.add({'orderId': orderId, 'paymentId': paymentId, 'signature': signature});
+    if (verifyError != null) throw verifyError!;
     return verified!;
   }
 
@@ -126,6 +132,24 @@ void main() {
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(results, [true]);
+  });
+
+  testWidgets('losing the connection after paying is "being confirmed", not a failed payment', (tester) async {
+    const lost = NetworkFailure(FailureKind.noReply, FailureCause.timeout);
+    final server = _Server(started: _intent('created'))..verifyError = ApiException(lost.message, network: lost);
+    await _open(tester, server, _Sheet([_ok]));
+    await _next(tester);
+    expect(server.verifies, hasLength(1));
+    expect(find.byType(PaymentNoticeScreen), findsOneWidget);
+    expect(find.byType(PaymentFailedScreen), findsNothing, reason: 'it would invite paying twice');
+  });
+
+  testWidgets('a payment the server refuses to verify is still a failure', (tester) async {
+    final server = _Server(started: _intent('created'))
+      ..verifyError = ApiException('The payment could not be verified', statusCode: 400);
+    await _open(tester, server, _Sheet([_ok]));
+    await _next(tester);
+    expect(find.byType(PaymentFailedScreen), findsOneWidget);
   });
 
   testWidgets('closing checkout keeps the method screen and records nothing', (tester) async {

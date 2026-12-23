@@ -94,7 +94,7 @@ Future<void> _openMembers(WidgetTester tester, _Server server) async {
       feedRepositoryProvider.overrideWithValue(_Feed()),
       myOrdersProvider.overrideWith((ref) async => const []),
       homeFeedProvider.overrideWith((ref) => Completer<HomeFeed>().future),
-      threadProvider.overrideWith((ref, otherId) async => ChatThread(otherId: otherId, otherName: 'Meera', messages: const [])),
+      threadProvider.overrideWithBuild((ref, chat) async => ChatThread(otherId: chat.otherId, otherName: 'Meera', messages: const [])),
       groupDetailProvider.overrideWith((ref, id) async => GroupDetail.fromJson({
             'id': 3,
             'title': 'Morning Runners',

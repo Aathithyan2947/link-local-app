@@ -149,7 +149,7 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
         });
       } else {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(err.message == 'Something went wrong' ? 'Could not create post' : err.message),
+          content: Text(errorText(err, fallback: 'Could not create post')),
         ));
       }
     } finally {

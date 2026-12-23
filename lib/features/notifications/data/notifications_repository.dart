@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/dio_client.dart';
+import '../../../core/network/network_failure.dart';
 import '../../../core/auth/auth_scope.dart';
 import 'notification_models.dart';
 
@@ -19,8 +20,8 @@ class NotificationsRepository {
     return (res.data['data']['count'] as num).toInt();
   }
 
-  Future<void> markRead(int id) async => _dio.patch('/notifications/$id/read');
-  Future<void> markAllRead() async => _dio.patch('/notifications/read-all');
+  Future<void> markRead(int id) async => _dio.patch('/notifications/$id/read', options: NoReply.resend.options);
+  Future<void> markAllRead() async => _dio.patch('/notifications/read-all', options: NoReply.resend.options);
 }
 
 final notificationsRepositoryProvider =

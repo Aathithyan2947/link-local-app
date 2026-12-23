@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/input_formatters.dart';
+import '../../../../core/widgets/load_error.dart';
 import '../../data/profile_models.dart';
 import '../../data/profile_repository.dart';
 import '../widgets/section_widgets.dart';
@@ -37,7 +38,7 @@ class _SectionList extends ConsumerWidget {
       },
       child: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => EmptySection(message: '$e'),
+        error: (e, _) => LoadError(error: e, what: 'your profile', onRetry: () => ref.invalidate(myProfileProvider)),
         data: (p) {
           final items = select(p);
           if (items.isEmpty) return EmptySection(message: emptyMessage);

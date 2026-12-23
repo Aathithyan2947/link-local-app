@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../address/presentation/address_proof_gate.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -78,7 +79,8 @@ class _BookingRequestScreenState extends ConsumerState<BookingRequestScreen> {
         ref.invalidate(spSlotsProvider(widget.sp.id));
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('That slot was just taken. Pick another.')));
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not send request')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorText(e, fallback: 'Could not send request'))));
       }
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not send request')));
@@ -161,7 +163,8 @@ class _BookingRequestScreenState extends ConsumerState<BookingRequestScreen> {
             loading: () => const Padding(
                 padding: EdgeInsets.symmetric(vertical: 16),
                 child: Center(child: SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2)))),
-            error: (_, _) => const Text('Could not load slots', style: TextStyle(color: AppColors.textMuted)),
+            error: (e, _) => Text(errorText(e, fallback: "We couldn't load the slots"),
+                style: const TextStyle(color: AppColors.textMuted)),
             data: (slots) {
               if (slots.isEmpty) {
                 return const Text('No published slots — the provider will propose a time after accepting.',

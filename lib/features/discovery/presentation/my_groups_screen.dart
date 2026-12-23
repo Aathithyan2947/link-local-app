@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/widgets/load_error.dart';
 import '../../address/presentation/address_proof_gate.dart';
 
 import '../../../core/network/api_exception.dart';
@@ -38,8 +39,11 @@ class _MyGroupsScreenState extends ConsumerState<MyGroupsScreen> {
       final detail = await ref.read(discoveryRepositoryProvider).group(id);
       if (!mounted) return;
       await context.pushPage(MaterialPageRoute(builder: (_) => CreateGroupScreen(group: detail)));
-    } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open group')));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorText(e, fallback: 'Could not open group'))));
+      }
     }
   }
 
@@ -79,7 +83,9 @@ class _MyGroupsScreenState extends ConsumerState<MyGroupsScreen> {
       if (handleAddressProofError(context, e, action: 'join a group')) return;
       final err = ApiException.fromDio(e);
       if (err.statusCode == 402) return await _payToJoin(g); // it became paid since the list loaded
-      _toast(err.statusCode == 400 || err.statusCode == 409 ? err.message : 'Could not join ${g.title}');
+      _toast(err.statusCode == 400 || err.statusCode == 409
+          ? err.message
+          : errorText(e, fallback: 'Could not join ${g.title}'));
     } catch (_) {
       if (mounted) _toast('Could not join ${g.title}');
     } finally {
@@ -127,6 +133,7 @@ class _MyGroupsScreenState extends ConsumerState<MyGroupsScreen> {
             _Section(
               title: 'Your Groups',
               async: myGroups,
+              onRetry: () => ref.invalidate(myGroupsProvider),
               items: (m) => m.owned,
               expanded: _ownedExpanded,
               onSeeMore: () => setState(() => _ownedExpanded = true),
@@ -150,6 +157,7 @@ class _MyGroupsScreenState extends ConsumerState<MyGroupsScreen> {
             _Section(
               title: 'Groups Joined',
               async: myGroups,
+              onRetry: () => ref.invalidate(myGroupsProvider),
               items: (m) => m.joined,
               expanded: _joinedExpanded,
               onSeeMore: () => setState(() => _joinedExpanded = true),
@@ -158,6 +166,7 @@ class _MyGroupsScreenState extends ConsumerState<MyGroupsScreen> {
             const SizedBox(height: 20),
             _NearbySection(
               async: nearby.whenData((all) => all.where((g) => !_left.contains(g.id)).toList()),
+              onRetry: () => ref.invalidate(groupsProvider),
               expanded: _nearbyExpanded,
               onSeeMore: () => setState(() => _nearbyExpanded = true),
               onTap: _openDetail,
@@ -175,12 +184,14 @@ class _Section extends StatelessWidget {
   const _Section({
     required this.title,
     required this.async,
+    required this.onRetry,
     required this.items,
     required this.expanded,
     required this.onSeeMore,
     required this.cardBuilder,
   });
   final AsyncValue<MyGroups> async;
+  final VoidCallback onRetry;
   final String title;
   final List<GroupItem> Function(MyGroups) items;
   final bool expanded;
@@ -191,7 +202,7 @@ class _Section extends StatelessWidget {
   Widget build(BuildContext context) {
     return async.when(
       loading: () => const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator(color: AppColors.primary))),
-      error: (e, _) => Padding(padding: const EdgeInsets.all(16), child: Text('$e')),
+      error: (e, _) => LoadError(error: e, what: 'your groups', onRetry: onRetry),
       data: (m) {
         final all = items(m);
         if (all.isEmpty) {
@@ -223,6 +234,7 @@ class _Section extends StatelessWidget {
 class _NearbySection extends StatelessWidget {
   const _NearbySection({
     required this.async,
+    required this.onRetry,
     required this.expanded,
     required this.onSeeMore,
     required this.onTap,
@@ -230,6 +242,7 @@ class _NearbySection extends StatelessWidget {
     required this.joining,
   });
   final AsyncValue<List<GroupItem>> async;
+  final VoidCallback onRetry;
   final bool expanded;
   final VoidCallback onSeeMore;
   final void Function(int) onTap;
@@ -240,7 +253,7 @@ class _NearbySection extends StatelessWidget {
   Widget build(BuildContext context) {
     return async.when(
       loading: () => const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator(color: AppColors.primary))),
-      error: (e, _) => Padding(padding: const EdgeInsets.all(16), child: Text('$e')),
+      error: (e, _) => LoadError(error: e, what: 'groups nearby', onRetry: onRetry),
       data: (all) {
         final shown = expanded ? all : all.take(3).toList();
         return Column(

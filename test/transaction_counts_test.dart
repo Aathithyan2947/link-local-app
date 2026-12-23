@@ -112,8 +112,8 @@ Future<_Server> _open(
         myProfileProvider.overrideWith((ref) => never),
         myProviderFeaturesProvider.overrideWith((ref) => never),
         myAvailabilityProvider.overrideWith((ref) => never),
-        threadProvider.overrideWith(
-          (ref, otherId) async => ChatThread(otherId: otherId, otherName: 'Priya', messages: const []),
+        threadProvider.overrideWithBuild(
+          (ref, chat) async => ChatThread(otherId: chat.otherId, otherName: 'Priya', messages: const []),
         ),
         unreadCountProvider.overrideWith((ref) async => 0),
       ],

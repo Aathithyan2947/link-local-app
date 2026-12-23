@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/validation/email_rules.dart';
 import '../../../core/validation/password_rules.dart';
 import '../../../core/widgets/auth_header.dart';
+import '../../../core/widgets/email_typo_hint.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../data/auth_repository.dart';
@@ -178,6 +179,12 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           keyboardType: TextInputType.emailAddress,
           errorText: _identifierError,
           onChanged: (_) {
+            if (_identifierError != null) setState(() => _identifierError = null);
+          },
+        ),
+        EmailTypoHint(
+          controller: _identifier,
+          onFixed: () {
             if (_identifierError != null) setState(() => _identifierError = null);
           },
         ),

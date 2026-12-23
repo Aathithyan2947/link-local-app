@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/load_error.dart';
 import '../../address/data/address_repository.dart';
 import '../../address/presentation/address_capture_screen.dart';
 import '../../address/presentation/address_proof_screen.dart';
@@ -220,7 +222,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
       backgroundColor: AppColors.background,
       body: feedAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => _ErrorView(message: '$e', onRetry: () => ref.invalidate(homeFeedProvider)),
+        error: (e, _) => LoadError(error: e, what: 'Home', onRetry: () => ref.invalidate(homeFeedProvider)),
         data: (feed) {
           // Each section falls back to the default feed slice when it has no override, or
           // while its scoped fetch is still in flight — avoids a loading flicker by keeping
@@ -240,7 +242,10 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
           final place = locationLabel(scopeState, feed);
           return RefreshIndicator(
           color: AppColors.primary,
-          onRefresh: () => ref.refresh(homeFeedProvider.future),
+          onRefresh: () {
+            ref.invalidate(unreadCountProvider);
+            return ref.refresh(homeFeedProvider.future);
+          },
           child: ListView(
             padding: EdgeInsets.only(bottom: 66 + MediaQuery.of(context).padding.bottom + 24),
             children: [
@@ -434,7 +439,7 @@ class _Header extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                   child: Consumer(
                     builder: (context, ref, _) {
-                      final unread = ref.watch(unreadCountProvider).asData?.value ?? 0;
+                      final unread = ref.watch(unreadCountProvider).value ?? 0;
                       return Stack(
                         clipBehavior: Clip.none,
                         children: [
@@ -1226,11 +1231,11 @@ class _ProfileCompletionBannerState extends ConsumerState<_ProfileCompletionBann
         ]);
         fields = results[0] as List<CustomField>;
         hasMenu = results[1] as bool;
-      } catch (_) {
+      } catch (e) {
         if (mounted) {
           setState(() => _busy = false);
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("Couldn't load your profile steps. Please try again.")),
+            SnackBar(content: Text(errorText(e, fallback: "Couldn't load your profile steps. Please try again."))),
           );
         }
         return;
@@ -1318,31 +1323,6 @@ class _ProfileCongratsBannerState extends ConsumerState<_ProfileCongratsBanner> 
                 style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: AppColors.ink)),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ErrorView extends StatelessWidget {
-  const _ErrorView({required this.message, required this.onRetry});
-  final String message;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.cloud_off_rounded, size: 56, color: AppColors.textMuted),
-            const SizedBox(height: 16),
-            Text(message, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium),
-            const SizedBox(height: 20),
-            OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
-          ],
-        ),
       ),
     );
   }

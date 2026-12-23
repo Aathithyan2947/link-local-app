@@ -42,6 +42,6 @@ Uint8List? toUploadJpeg(Uint8List bytes) {
 /// What to tell the member when an upload fails: the server's reason ("Unsupported file type",
 /// "File too large", …) when it gave one, else [fallback].
 String uploadErrorMessage(Object error, String fallback) {
-  final message = ApiException.from(error).message.trim();
-  return message.isEmpty || message == 'Something went wrong' ? fallback : message;
+  final message = errorText(error, fallback: fallback).trim();
+  return message.isEmpty ? fallback : message;
 }

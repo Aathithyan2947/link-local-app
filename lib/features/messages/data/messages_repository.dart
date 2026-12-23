@@ -3,8 +3,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/dio_client.dart';
+import '../../../core/network/network_failure.dart';
 import '../../../core/auth/auth_scope.dart';
 import 'message_models.dart';
+
+export 'chat_thread.dart' show threadProvider;
 
 class MessagesRepository {
   MessagesRepository(this._dio);
@@ -15,25 +18,33 @@ class MessagesRepository {
     return (res.data['data'] as List).map((e) => Conversation.fromJson(e as Map<String, dynamic>)).toList();
   }
 
-  Future<ChatThread> thread(int otherUserId) async {
-    final res = await _dio.get('/messages/$otherUserId');
+  /// The newest [limit] messages with someone, those [before] one, or those [after] one. All but
+  /// [before] mark the chat read.
+  Future<ChatThread> thread(int otherUserId, {int? before, int? after, int? limit}) async {
+    final res = await _dio.get('/messages/$otherUserId',
+        queryParameters: {'before': ?before, 'after': ?after, 'limit': ?limit});
     return ChatThread.fromJson(res.data['data'] as Map<String, dynamic>);
   }
 
-  Future<void> send({
+  /// Sends a message and returns its id. With its own [clientId] it can be sent again when no
+  /// reply came: the server keeps the first.
+  Future<int> send({
     required int receiverId,
     required String content,
+    required String clientId,
     String? messageType,
     String? entityType,
     int? entityId,
   }) async {
-    await _dio.post('/messages', data: {
+    final res = await _dio.post('/messages', data: {
       'receiverId': receiverId,
       'content': content,
       'messageType': ?messageType,
       'entityType': ?entityType,
       'entityId': ?entityId,
-    });
+      'clientId': clientId,
+    }, options: NoReply.resend.options);
+    return (res.data['data']['id'] as num).toInt();
   }
 
   Future<int> unreadCount() async {
@@ -56,23 +67,8 @@ final conversationsProvider =
 /// them updates that chat instead of popping up over it.
 final openChatUserId = ValueNotifier<int?>(null);
 
-/// A chat thread with a specific user. Cached for the session, so the chat screen reloads it each
-/// time it opens and every few seconds while it's open (see `ChatScreen`).
-final threadProvider = FutureProvider.family<ChatThread, int>((ref, otherId) {
-  ref.bindToAccount();
-  return ref.watch(messagesRepositoryProvider).thread(otherId);
-});
-
 /// Total unread message count (for the badge).
 final unreadCountProvider = FutureProvider<int>((ref) {
   ref.bindToAccount();
   return ref.watch(messagesRepositoryProvider).unreadCount();
 });
-
-/// After blocking or unblocking [userId]: their chat and the conversation list reload, so the
-/// composer is swapped (or restored) straight away, however the chat is reached.
-void refreshChatAfterBlock(WidgetRef ref, int userId) {
-  ref
-    ..invalidate(threadProvider(userId))
-    ..invalidate(conversationsProvider);
-}

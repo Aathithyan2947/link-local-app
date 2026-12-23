@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/dio_client.dart';
+import '../../core/network/provider_retry.dart';
 import '../business/data/availability_models.dart';
 import '../../core/auth/auth_scope.dart';
 import '../home/data/home_models.dart';
@@ -230,6 +231,18 @@ class DiscoveryRepository {
     );
   }
 
+  /// Who is waiting to join, for the group's admin.
+  Future<List<GroupJoinRequest>> groupRequests(int id) async {
+    final res = await _dio.get('/groups/$id/requests');
+    return ((res.data['data'] as List?) ?? [])
+        .map((e) => GroupJoinRequest.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Lets someone in, or turns them down.
+  Future<void> answerGroupRequest(int id, int userId, {required bool approve}) async =>
+      _dio.post('/groups/$id/requests/$userId', data: {'approve': approve});
+
   Future<void> setGroupMuted(int id, bool muted) async =>
       _dio.post('/groups/$id/mute', data: {'muted': muted});
 
@@ -370,7 +383,7 @@ final groupsProvider = FutureProvider<List<GroupItem>>((ref) {
 Duration? retryUnlessPrivate(int retryCount, Object error) =>
     error is DioException && error.response?.statusCode == 403
         ? null
-        : ProviderContainer.defaultRetry(retryCount, error);
+        : retryProvider(retryCount, error);
 
 /// Full service-provider profile, keyed by profile id. Dropped once no screen shows it, so
 /// opening the profile again refetches it and a changed Profile visibility applies (BUG-104).
@@ -405,6 +418,12 @@ final groupsSectionScopedProvider = FutureProvider.family<Section<GroupItem>, St
 final eventDetailProvider = FutureProvider.family<EventDetail, int>((ref, id) {
   ref.bindToAccount();
   return ref.watch(discoveryRepositoryProvider).event(id);
+});
+
+/// Who is waiting to join a group, for its admin; asked for each time the list opens.
+final groupRequestsProvider = FutureProvider.autoDispose.family<List<GroupJoinRequest>, int>((ref, id) {
+  ref.bindToAccount();
+  return ref.watch(discoveryRepositoryProvider).groupRequests(id);
 });
 
 /// Full group detail, keyed by group id.

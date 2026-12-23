@@ -5,8 +5,10 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/media/image_editor.dart';
 import '../../../../core/media/upload_image.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../../../core/widgets/load_error.dart';
 import '../../../../core/widgets/primary_button.dart';
 import '../../../auth/application/auth_controller.dart';
 import '../../../home/presentation/widgets/home_widgets.dart';
@@ -78,7 +80,7 @@ class _BasicInfoScreenState extends ConsumerState<BasicInfoScreen> {
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorText(e))));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -89,7 +91,7 @@ class _BasicInfoScreenState extends ConsumerState<BasicInfoScreen> {
     final async = ref.watch(myProfileProvider);
     return async.when(
       loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
-      error: (e, _) => Scaffold(appBar: AppBar(), body: Center(child: Text('$e'))),
+      error: (e, _) => Scaffold(appBar: AppBar(), body: LoadError(error: e, what: 'your profile', onRetry: () => ref.invalidate(myProfileProvider))),
       data: (p) {
         if (!_loaded) {
           _name.text = p.name;
@@ -222,7 +224,7 @@ class _OfferHelpScreenState extends ConsumerState<OfferHelpScreen> {
     final async = ref.watch(myProfileProvider);
     return async.when(
       loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
-      error: (e, _) => Scaffold(appBar: AppBar(), body: Center(child: Text('$e'))),
+      error: (e, _) => Scaffold(appBar: AppBar(), body: LoadError(error: e, what: 'your profile', onRetry: () => ref.invalidate(myProfileProvider))),
       data: (p) {
         if (!_loaded) {
           _text.text = p.canOfferHelpWith ?? '';

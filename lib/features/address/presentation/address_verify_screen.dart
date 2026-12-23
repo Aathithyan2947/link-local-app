@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/auth_header.dart';
@@ -41,7 +42,7 @@ class _AddressVerifyScreenState extends ConsumerState<AddressVerifyScreen> {
       if (doc == null) return;
       _setFile(docType, doc.name, doc.bytes);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Could not add proof: $e');
+      if (mounted) setState(() => _error = errorText(e, fallback: 'We couldn\'t open that file. Please try another one.'));
     }
   }
 
@@ -75,7 +76,7 @@ class _AddressVerifyScreenState extends ConsumerState<AddressVerifyScreen> {
           );
       _continueAfterAddress();
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() => _error = errorText(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }

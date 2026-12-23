@@ -48,18 +48,18 @@ void main() {
     ('member profile', const UserProfileScreen(id: 8) as Widget),
   ]) {
     group(label, () {
-      testWidgets('hidden by its owner: "This profile is private", no Retry', (tester) async {
+      testWidgets('hidden by its owner: "This profile is private", no Try again', (tester) async {
         await _open(tester, page, _status(403, 'This profile is private'));
         expect(find.text('This profile is private'), findsOneWidget);
         expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
-        expect(find.text('Retry'), findsNothing, reason: "retrying won't change their setting");
+        expect(find.text('Try again'), findsNothing, reason: "retrying won't change their setting");
         expect(find.byIcon(Icons.chevron_left), findsOneWidget, reason: 'there is still a way back');
       });
 
-      testWidgets('a real failure still offers Retry', (tester) async {
+      testWidgets('a real failure still offers Try again', (tester) async {
         await _open(tester, page, _status(500, 'Internal server error'));
         expect(find.text('This profile is private'), findsNothing);
-        expect(find.text('Retry'), findsOneWidget);
+        expect(find.text('Try again'), findsOneWidget);
       });
     });
   }

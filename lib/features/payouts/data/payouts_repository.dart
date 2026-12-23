@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/auth/auth_scope.dart';
 import '../../../core/network/dio_client.dart';
+import '../../../core/network/network_failure.dart';
 
 /// Where the member's share of payments goes: their Razorpay linked account. Only the last
 /// digits of the PAN and bank account ever come back.
@@ -170,7 +171,7 @@ class PayoutsRepository {
       'accountNumber': accountNumber,
       'ifsc': ifsc,
       'beneficiaryName': ?beneficiaryName,
-    });
+    }, options: NoReply.checkFirst.options);
     return PayoutOverview.fromJson(res.data['data'] as Map<String, dynamic>);
   }
 }

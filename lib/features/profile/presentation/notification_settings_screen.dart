@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/error_banner.dart';
+import '../../../core/widgets/load_error.dart';
 import '../data/profile_repository.dart';
 
 /// Notification/alert toggle preferences — distinct from [NotificationsScreen], which is the
@@ -29,19 +31,23 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
       final v = await ref.read(profileRepositoryProvider).getNotificationPrefs();
       if (mounted) setState(() => _prefs = v);
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = errorText(e));
     }
   }
 
   Future<void> _toggle(String key, bool value) async {
     final prev = _prefs!;
-    setState(() => _prefs = {...prev, key: value});
+    setState(() {
+      _prefs = {...prev, key: value};
+      _error = null;
+    });
     try {
       await ref.read(profileRepositoryProvider).setNotificationPrefs({key: value});
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _prefs = prev;
-        _error = e.toString();
+        _error = errorText(e);
       });
     }
   }
@@ -66,7 +72,10 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
       ),
       body: _prefs == null
           ? (_error != null
-              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: ErrorBanner(message: _error!)))
+              ? LoadError.message(_error!, onRetry: () {
+                  setState(() => _error = null);
+                  _load();
+                })
               : const Center(child: CircularProgressIndicator(color: AppColors.primary)))
           : ListView(
               padding: const EdgeInsets.all(16),
@@ -81,11 +90,13 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: AppColors.border),
                   ),
-                  child: Column(children: [
-                    _switchTile('notifyApp', 'App Notifications'),
-                    _switchTile('notifyWhatsapp', 'Whatsapp Notifications'),
-                    _switchTile('notifyEmail', 'Email Notifications'),
-                  ]),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Column(children: [
+                      // WhatsApp and email come back here once they send anything.
+                      _switchTile('notifyApp', 'App Notifications'),
+                    ]),
+                  ),
                 ),
                 const SizedBox(height: 20),
                 const Padding(
@@ -98,11 +109,17 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: AppColors.border),
                   ),
-                  child: Column(children: [
-                    _switchTile('alertMessages', 'Messages'),
-                    _switchTile('alertOrders', 'Orders'),
-                    _switchTile('alertPayments', 'Payments'),
-                  ]),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Column(children: [
+                      _switchTile('alertMessages', 'Messages'),
+                      _switchTile('alertComments', 'Comments & replies'),
+                      _switchTile('alertOrders', 'Orders'),
+                      _switchTile('alertPayments', 'Payments'),
+                      _switchTile('alertEvents', 'Events'),
+                      _switchTile('alertGroups', 'Groups'),
+                    ]),
+                  ),
                 ),
                 if (_error != null) ...[const SizedBox(height: 16), ErrorBanner(message: _error!)],
               ],

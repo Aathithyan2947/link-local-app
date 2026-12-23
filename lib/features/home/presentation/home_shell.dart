@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/refresh_while_visible.dart';
 import '../../discovery/discovery_repository.dart';
 import '../../discovery/presentation/create_event_screen.dart';
 import '../../discovery/presentation/create_group_screen.dart';
 import '../../discovery/presentation/discover_screen.dart';
 import '../../address/presentation/address_proof_gate.dart';
 import '../../feed/presentation/create_post_screen.dart';
+import '../../notifications/data/notifications_repository.dart' show unreadCountProvider;
 import 'home_feed_screen.dart';
 import 'tabs/profile_tab.dart';
 import '../../../core/navigation/push_guard.dart';
@@ -63,7 +65,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       body: IndexedStack(
         index: _body,
         children: [
-          HomeFeedScreen(onProfile: _openProfile, onOpenDiscover: _openDiscover),
+          // The bell: what came while the app was away, and what a push didn't bring.
+          RefreshWhileVisible(
+            every: const Duration(seconds: 60),
+            onRefresh: () => ref.invalidate(unreadCountProvider),
+            child: HomeFeedScreen(onProfile: _openProfile, onOpenDiscover: _openDiscover),
+          ),
           if (_discoverBuilt) DiscoverScreen(onBack: _goHome) else const SizedBox.shrink(),
         ],
       ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/network/api_exception.dart';
 import '../../../address/presentation/address_proof_gate.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -190,8 +191,8 @@ class _CommentsPanelState extends ConsumerState<CommentsPanel> {
     try {
       final list = await _repo.replies(threadId);
       if (mounted) setState(() => _replies[threadId] = list);
-    } catch (_) {
-      if (mounted) _snack('Could not load replies');
+    } catch (e) {
+      if (mounted) _snack(errorText(e, fallback: 'Could not load replies'));
     } finally {
       if (mounted) setState(() => _loadingReplies.remove(threadId));
     }
@@ -234,7 +235,7 @@ class _CommentsPanelState extends ConsumerState<CommentsPanel> {
       if (threadId != null && !_replies.containsKey(threadId)) await _loadReplies(threadId);
     } catch (e) {
       if (!mounted || handleAddressProofError(context, e, action: 'comment on a post')) return;
-      _snack(replyTo != null ? 'Could not post reply' : 'Could not post comment');
+      _snack(errorText(e, fallback: replyTo != null ? 'Could not post reply' : 'Could not post comment'));
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -268,7 +269,7 @@ class _CommentsPanelState extends ConsumerState<CommentsPanel> {
                   )
                 else if (_loadFailed)
                   Center(
-                    child: TextButton(onPressed: _loadMore, child: const Text('Could not load comments — retry')),
+                    child: TextButton(onPressed: _loadMore, child: const Text("We couldn't load the comments. Try again")),
                   )
                 else if (_items.isEmpty)
                   Padding(

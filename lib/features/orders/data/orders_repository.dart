@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/dio_client.dart';
+import '../../../core/network/network_failure.dart';
 import '../../../core/auth/auth_scope.dart';
 import '../../../core/time/server_time.dart';
 import 'order_models.dart';
@@ -30,7 +31,7 @@ class OrdersRepository {
 
   /// Cart/booking fee breakdown + coupon preview (no persistence).
   Future<OrderQuote> quote(Map<String, dynamic> data) async {
-    final res = await _dio.post('/orders/quote', data: data);
+    final res = await _dio.post('/orders/quote', data: data, options: NoReply.resend.options);
     return OrderQuote.fromJson(res.data['data'] as Map<String, dynamic>);
   }
 

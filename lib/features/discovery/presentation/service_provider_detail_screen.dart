@@ -12,8 +12,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/media/image_editor.dart';
 import '../../../core/media/upload_image.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/load_error.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../business/data/availability_models.dart';
 import '../../business/data/business_repository.dart';
@@ -123,7 +125,11 @@ class _ServiceProviderDetailScreenState extends ConsumerState<ServiceProviderDet
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
         error: (e, _) => isPrivateProfileError(e)
             ? const PrivateProfileView()
-            : _ErrorView(onRetry: () => ref.invalidate(serviceProviderDetailProvider(widget.id))),
+            : LoadError(
+                error: e,
+                what: 'this profile',
+                showBack: true,
+                onRetry: () => ref.invalidate(serviceProviderDetailProvider(widget.id))),
         data: (sp) {
           final isOwner = sp.userId != null && sp.userId == myUserId;
           return Stack(
@@ -894,7 +900,7 @@ class _EnterAmountSheetState extends ConsumerState<_EnterAmountSheet> {
     } on DioException catch (e) {
       if (!mounted || handleAddressProofError(context, e, action: 'make a payment')) return;
       final message = (e.response?.data is Map ? (e.response!.data as Map)['message'] as String? : null) ??
-          'Could not start payment';
+          errorText(e, fallback: 'Could not start payment');
       setState(() => _error = message);
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -1343,7 +1349,8 @@ class _SlotsSheet extends ConsumerWidget {
             const SizedBox(height: 14),
             slots.when(
               loading: () => const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-              error: (_, _) => const Padding(padding: EdgeInsets.all(24), child: Text('Could not load slots')),
+              error: (e, _) => Padding(
+                  padding: const EdgeInsets.all(24), child: Text(errorText(e, fallback: "We couldn't load the slots"))),
               data: (list) {
                 if (list.isEmpty) {
                   return const Padding(
@@ -2348,7 +2355,8 @@ class _SubmitReviewState extends ConsumerState<_SubmitReview> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Thanks for your review!')));
     } catch (e) {
       if (!mounted || handleAddressProofError(context, e, action: 'submit a review')) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not submit review')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorText(e, fallback: 'Could not submit review'))));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -2928,9 +2936,10 @@ Future<void> _makePayment(BuildContext context, WidgetRef ref, ServiceProviderDe
   List<OrderModel> orders;
   try {
     orders = await ref.read(ordersRepositoryProvider).myOrders();
-  } catch (_) {
+  } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not load orders')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorText(e, fallback: 'Could not load orders'))));
     }
     return;
   }
@@ -3048,9 +3057,10 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Report submitted.')));
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not submit report')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorText(e, fallback: 'Could not submit report'))));
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -3154,29 +3164,6 @@ class _ImageViewerScreen extends StatelessWidget {
                 onPressed: () => Navigator.of(context).maybePop(),
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ErrorView extends StatelessWidget {
-  const _ErrorView({required this.onRetry});
-  final VoidCallback onRetry;
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.cloud_off_rounded, size: 52, color: AppColors.textMuted),
-            const SizedBox(height: 14),
-            const Text("Couldn't load this profile", style: TextStyle(color: AppColors.textSecondary)),
-            const SizedBox(height: 16),
-            OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
           ],
         ),
       ),

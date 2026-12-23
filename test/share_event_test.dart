@@ -35,14 +35,17 @@ class _Messages implements MessagesRepository {
       ];
 
   @override
-  Future<void> send({
+  Future<int> send({
     required int receiverId,
     required String content,
+    required String clientId,
     String? messageType,
     String? entityType,
     int? entityId,
-  }) async =>
-      sent.add((to: receiverId, content: content, entityType: entityType, entityId: entityId));
+  }) async {
+    sent.add((to: receiverId, content: content, entityType: entityType, entityId: entityId));
+    return sent.length;
+  }
 
   @override
   dynamic noSuchMethod(Invocation i) => throw UnimplementedError('${i.memberName}');
@@ -110,8 +113,8 @@ void main() {
         overrides: [
           dioProvider.overrideWithValue(Dio()),
           authControllerProvider.overrideWith(_SignedOut.new),
-          threadProvider.overrideWith(
-            (ref, id) async => ChatThread(otherId: id, otherName: 'Priya', messages: [ChatMessage.fromJson(message)]),
+          threadProvider.overrideWithBuild(
+            (ref, chat) async => ChatThread(otherId: chat.otherId, otherName: 'Priya', messages: [ChatMessage.fromJson(message)]),
           ),
           conversationsProvider.overrideWith((ref) async => const []),
           unreadCountProvider.overrideWith((ref) async => 0),

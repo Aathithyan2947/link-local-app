@@ -251,7 +251,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     }
     final fallback = widget.isEdit ? 'Could not save event' : 'Could not create event';
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(err.message == 'Something went wrong' ? fallback : err.message)),
+      SnackBar(content: Text(errorText(err, fallback: fallback))),
     );
   }
 

@@ -87,8 +87,15 @@ Future<PaymentResult> runPayment(WidgetRef ref, PaymentCharge charge, {required 
             return PaymentResult(cancelled ? PaymentOutcome.cancelled : PaymentOutcome.failed,
                 message: message, amount: intent.amount);
           case CheckoutSucceeded(:final paymentId, :final orderId, :final signature):
-            intent = await repo.verify(intent.id, orderId: orderId, paymentId: paymentId, signature: signature);
-            intent = await _awaitSettled(repo, intent);
+            try {
+              intent = await repo.verify(intent.id, orderId: orderId, paymentId: paymentId, signature: signature);
+              intent = await _awaitSettled(repo, intent);
+            } catch (e) {
+              // The money may be taken: losing the connection now isn't a failed payment. The
+              // server records it on its own (Razorpay tells it), so nobody should pay again.
+              if (ApiException.from(e).network == null) rethrow;
+              return PaymentResult(PaymentOutcome.pending, amount: intent.amount);
+            }
         }
       }
     }

@@ -48,7 +48,7 @@ class _Messages implements MessagesRepository {
   final _Server s;
 
   @override
-  Future<ChatThread> thread(int otherUserId) async => ChatThread(
+  Future<ChatThread> thread(int otherUserId, {int? before, int? after, int? limit}) async => ChatThread(
     otherId: otherUserId,
     otherName: 'Simran',
     messages: [const ChatMessage(id: 1, senderId: _sp, content: 'Hello, how can I help?')],
@@ -60,9 +60,10 @@ class _Messages implements MessagesRepository {
   Future<List<Conversation>> conversations() async => const [];
 
   @override
-  Future<void> send({
+  Future<int> send({
     required int receiverId,
     required String content,
+    required String clientId,
     String? messageType,
     String? entityType,
     int? entityId,
@@ -71,6 +72,7 @@ class _Messages implements MessagesRepository {
     if (s.iBlocked) throw s._forbidden("You've blocked this person. Unblock them to send messages.");
     if (s.theyBlocked) throw s._forbidden("You can't message this person.");
     s.sent.add(content);
+    return s.sent.length;
   }
 
   @override

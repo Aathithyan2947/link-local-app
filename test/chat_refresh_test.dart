@@ -24,6 +24,7 @@ class _Server implements MessagesRepository {
   }
   final messages = <Map<String, dynamic>>[];
   int threadLoads = 0;
+  bool down = false;
 
   void arrive(String text) => messages.add({
         'id': messages.length + 1,
@@ -34,15 +35,29 @@ class _Server implements MessagesRepository {
       });
 
   @override
-  Future<ChatThread> thread(int otherUserId) async {
+  Future<ChatThread> thread(int otherUserId, {int? before, int? after, int? limit}) async {
     threadLoads++;
+    if (down) throw DioException.connectionTimeout(requestOptions: RequestOptions(path: '/messages'), timeout: Duration.zero);
     return ChatThread.fromJson({
       'other': {
         'id': 9,
         'profile': {'name': 'Ravi'},
       },
-      'messages': [...messages],
+      ..._page(before, after, limit ?? messages.length),
     });
+  }
+
+  /// As the server pages: the newest ones, those before one, or those after one.
+  Map<String, dynamic> _page(int? before, int? after, int limit) {
+    final found = [
+      for (final m in messages)
+        if ((before == null || (m['id'] as int) < before) && (after == null || (m['id'] as int) > after)) m,
+    ];
+    final hasMore = found.length > limit;
+    return {
+      'messages': !hasMore ? found : (after != null ? found.sublist(0, limit) : found.sublist(found.length - limit)),
+      'hasMore': hasMore,
+    };
   }
 
   @override
@@ -110,6 +125,26 @@ void main() {
     await tester.pump(chatRefreshEvery + const Duration(milliseconds: 100));
     await tester.pumpAndSettle();
     expect(find.text('are you there?'), findsOneWidget);
+    await _closeChat(tester);
+  });
+
+  testWidgets('losing the connection leaves the messages on screen', (tester) async {
+    final server = _Server();
+    await _pumpApp(tester, server);
+    await _openChat(tester);
+    server.down = true;
+    final loads = server.threadLoads;
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('message 1'), findsOneWidget);
+    }
+    expect(server.threadLoads, greaterThan(loads + 1));
+    server
+      ..down = false
+      ..arrive('back again');
+    await tester.pump(chatRefreshEvery * 2);
+    await tester.pumpAndSettle();
+    expect(find.text('back again'), findsOneWidget);
     await _closeChat(tester);
   });
 

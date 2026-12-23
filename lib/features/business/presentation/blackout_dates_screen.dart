@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/load_error.dart';
 import '../../discovery/discovery_repository.dart';
 import '../data/business_repository.dart';
 
@@ -24,9 +26,10 @@ class BlackoutDatesScreen extends ConsumerWidget {
       await ref.read(businessRepositoryProvider).addBlackout(ymd, reason: 'holiday');
       ref.invalidate(myAvailabilityProvider);
       ref.invalidate(serviceProviderDetailProvider);
-    } catch (_) {
+    } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not add date')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorText(e, fallback: 'Could not add date'))));
       }
     }
   }
@@ -36,9 +39,10 @@ class BlackoutDatesScreen extends ConsumerWidget {
       await ref.read(businessRepositoryProvider).deleteBlackout(id);
       ref.invalidate(myAvailabilityProvider);
       ref.invalidate(serviceProviderDetailProvider);
-    } catch (_) {
+    } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not remove date')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorText(e, fallback: 'Could not remove date'))));
       }
     }
   }
@@ -56,7 +60,7 @@ class BlackoutDatesScreen extends ConsumerWidget {
       ),
       body: data.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, _) => const Center(child: Text('Could not load off days')),
+        error: (e, _) => LoadError(error: e, what: 'your off days', onRetry: () => ref.invalidate(myAvailabilityProvider)),
         data: (d) {
           final blackouts = d.blackouts;
           if (blackouts.isEmpty) {

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/navigation/push_guard.dart';
 import '../../../core/router/app_router.dart' show appRouteObserver, lastPopWasMenuOrDialog;
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/load_error.dart';
 import '../../address/presentation/address_proof_screen.dart';
 import '../../business/data/business_repository.dart';
 import '../../business/presentation/sp_products_screen.dart';
@@ -98,19 +99,7 @@ class _ProfileCompletionScreenState extends ConsumerState<ProfileCompletionScree
       appBar: AppBar(title: const Text('Complete your profile')),
       body: completion == null
           ? async.hasError
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text("Couldn't load your profile"),
-                      const SizedBox(height: 12),
-                      OutlinedButton(
-                        onPressed: () => ref.invalidate(profileCompletionProvider),
-                        child: const Text('Retry'),
-                      ),
-                    ],
-                  ),
-                )
+              ? LoadError(error: async.error!, what: 'your profile', onRetry: () => ref.invalidate(profileCompletionProvider))
               : const Center(child: CircularProgressIndicator(color: AppColors.primary))
           : ListView(
               padding: const EdgeInsets.all(20),

@@ -582,9 +582,9 @@ class _DiscoverError extends StatelessWidget {
           children: [
             const Icon(Icons.cloud_off_rounded, size: 52, color: AppColors.textMuted),
             const SizedBox(height: 14),
-            const Text("Couldn't load results", style: TextStyle(color: AppColors.textSecondary, fontSize: 14)),
+            const Text("We couldn't load the results. Please try again.", style: TextStyle(color: AppColors.textSecondary, fontSize: 14)),
             const SizedBox(height: 16),
-            OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
+            OutlinedButton(onPressed: onRetry, child: const Text('Try again')),
           ],
         ),
       ),

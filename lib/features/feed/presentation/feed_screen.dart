@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/widgets/load_error.dart';
 import '../../address/presentation/address_proof_gate.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -43,16 +44,7 @@ class FeedScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-        error: (e, _) => Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text("Couldn't load the feed"),
-              const SizedBox(height: 12),
-              OutlinedButton(onPressed: () => ref.invalidate(feedProvider), child: const Text('Retry')),
-            ],
-          ),
-        ),
+        error: (e, _) => LoadError(error: e, what: 'the posts', onRetry: () => ref.invalidate(feedProvider)),
         data: (posts) {
           if (posts.isEmpty) {
             return const Center(child: Text('No posts yet — be the first to share.'));

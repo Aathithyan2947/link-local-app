@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/load_error.dart';
 import '../../discovery/discovery_repository.dart';
 import '../data/business_repository.dart';
 import '../data/product_models.dart';
@@ -89,9 +90,7 @@ class SpProductsScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-        error: (e, _) => Center(
-          child: OutlinedButton(onPressed: () => ref.invalidate(myProductsProvider), child: const Text('Retry')),
-        ),
+        error: (e, _) => LoadError(error: e, what: 'your items', onRetry: () => ref.invalidate(myProductsProvider)),
         data: (products) {
           if (products.isEmpty) {
             return const Center(child: Text('No items yet — add your first product.'));

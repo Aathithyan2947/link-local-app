@@ -242,7 +242,7 @@ class _CategoryFieldsFormScreenState extends ConsumerState<CategoryFieldsFormScr
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = errorText(e));
     }
   }
 
@@ -271,7 +271,7 @@ class _CategoryFieldsFormScreenState extends ConsumerState<CategoryFieldsFormScr
       final url = await ref.read(serviceProfileRepositoryProvider).uploadCustomFieldFile(file.bytes, file.name);
       _ctrls[fieldId]!.text = url;
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = errorText(e));
     } finally {
       if (mounted) setState(() => _uploading.remove(fieldId));
     }
@@ -296,7 +296,7 @@ class _CategoryFieldsFormScreenState extends ConsumerState<CategoryFieldsFormScr
       final url = await ref.read(serviceProfileRepositoryProvider).uploadCustomFieldFile(bytes, editedImage.name);
       _ctrls[fieldId]!.text = url;
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = errorText(e));
     } finally {
       if (mounted) setState(() => _uploading.remove(fieldId));
     }
@@ -411,7 +411,7 @@ class _CategoryFieldsFormScreenState extends ConsumerState<CategoryFieldsFormScr
             ..clear()
             ..addAll(byField);
         } else {
-          _error = e.toString();
+          _error = errorText(e);
         }
       });
     } finally {
@@ -511,7 +511,7 @@ class _CategoryFieldsFormScreenState extends ConsumerState<CategoryFieldsFormScr
     try {
       fields = await ref.read(serviceProfileRepositoryProvider).getCustomFields();
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = errorText(e));
       return;
     }
     if (!mounted) return;

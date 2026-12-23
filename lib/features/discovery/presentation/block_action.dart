@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderOrFamily;
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../messages/data/messages_repository.dart';
 import '../data/block_overrides.dart';
@@ -51,11 +52,12 @@ Future<void> setBlocked(
   final repo = container.read(discoveryRepositoryProvider);
   try {
     block ? await repo.blockUser(userId) : await repo.unblockUser(userId);
-  } catch (_) {
+  } catch (e) {
     before == null ? overrides.set(userId, !block) : overrides.set(userId, before);
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('Could not ${block ? 'block' : 'unblock'} $name. Try again.')));
+      ..showSnackBar(SnackBar(
+          content: Text(errorText(e, fallback: 'Could not ${block ? 'block' : 'unblock'} $name. Try again.'))));
     return;
   }
   container

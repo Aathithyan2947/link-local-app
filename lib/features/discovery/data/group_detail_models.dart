@@ -45,6 +45,38 @@ class GroupMember {
       );
 }
 
+/// Someone waiting for the group's admin to let them in.
+class GroupJoinRequest {
+  const GroupJoinRequest({
+    required this.userId,
+    required this.name,
+    this.photoUrl,
+    this.profileId,
+    this.isServiceProvider = false,
+    this.isVerified = false,
+    this.hasPaid = false,
+  });
+  final int userId;
+  final String name;
+  final String? photoUrl;
+  final int? profileId;
+  final bool isServiceProvider;
+  final bool isVerified;
+
+  /// They paid for a paid group already; declining refunds them.
+  final bool hasPaid;
+
+  factory GroupJoinRequest.fromJson(Map<String, dynamic> j) => GroupJoinRequest(
+        userId: _asInt(j['userId']),
+        name: j['name'] as String? ?? 'Member',
+        photoUrl: j['photoUrl'] as String?,
+        profileId: j['profileId'] == null ? null : _asInt(j['profileId']),
+        isServiceProvider: j['isServiceProvider'] as bool? ?? false,
+        isVerified: j['isVerified'] as bool? ?? false,
+        hasPaid: j['hasPaid'] as bool? ?? false,
+      );
+}
+
 /// A group's members as this viewer may see them. Members whose Profile visibility leaves the
 /// viewer out (or who are in a block with them) aren't listed, only counted (BUG-104).
 class GroupMembers {
@@ -77,6 +109,7 @@ class GroupDetail {
     this.adminApprovalNeeded = false,
     this.area,
     this.isMuted = false,
+    this.requestCount = 0,
   });
 
   final int id;
@@ -91,7 +124,7 @@ class GroupDetail {
   final double? ratingAvg;
   final int ratingCount;
   final List<DiscussionItem> discussions;
-  final String? myStatus; // joined | pending_approval | exited | null
+  final String? myStatus; // joined | pending_approval | declined | exited | null
   final String? myPaymentStatus; // paid | unpaid | null
   final bool isCreator;
   final bool isPrivate;
@@ -102,6 +135,9 @@ class GroupDetail {
   /// Where the group is anchored — the creator's area. Names the discussions header.
   final String? area;
   final bool isMuted;
+
+  /// People waiting to be let in; only its admin is told.
+  final int requestCount;
 
   /// A paid group's member must have paid; one joined before payment was enforced is
   /// shown the pay button instead.
@@ -137,6 +173,7 @@ class GroupDetail {
       adminApprovalNeeded: j['adminApprovalNeeded'] as bool? ?? false,
       area: j['area'] as String?,
       isMuted: mine?['muted'] as bool? ?? false,
+      requestCount: _asInt(j['requestCount']),
     );
   }
 }

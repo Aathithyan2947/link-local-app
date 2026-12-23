@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/widgets/app_text_field.dart';
 import '../../../../core/widgets/input_formatters.dart';
+import '../../../../core/widgets/load_error.dart';
 import '../../../../core/widgets/primary_button.dart';
 import '../../data/profile_repository.dart';
 import '../widgets/section_widgets.dart';
@@ -46,7 +47,7 @@ class ProductsScreen extends ConsumerWidget {
       },
       child: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => EmptySection(message: '$e'),
+        error: (e, _) => LoadError(error: e, what: 'your items', onRetry: () => ref.invalidate(myProfileProvider)),
         data: (p) {
           if (p.products.isEmpty) return const EmptySection(message: 'Add products or menu items you offer.');
           return ListView(

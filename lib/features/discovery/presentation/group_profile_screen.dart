@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/widgets/load_error.dart';
 import '../../address/presentation/address_proof_gate.dart';
 import 'package:intl/intl.dart';
 
@@ -25,6 +26,7 @@ import '../discovery_repository.dart';
 import '../group_lists_refresh.dart';
 import 'group_guidelines_screen.dart';
 import 'group_members_screen.dart';
+import 'group_requests_screen.dart';
 import '../../../core/text/plural.dart';
 
 /// Full interest-group profile — the "Group Info" frame. Join (a paid group through the
@@ -88,7 +90,8 @@ class _GroupProfileScreenState extends ConsumerState<GroupProfileScreen> {
     } catch (e) {
       if (!mounted) return;
       if (proofAction != null && handleAddressProofError(context, e, action: proofAction)) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Something went wrong')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorText(e))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -100,7 +103,9 @@ class _GroupProfileScreenState extends ConsumerState<GroupProfileScreen> {
     // Joining needs an address proof (BUG-084), paid or free.
     if (!await _hasAddressProof('join a group') || !mounted) return;
     if (!g.isPaid) {
-      return _run(() => _repo.joinGroup(g.id), 'You have joined!', membership: true, proofAction: 'join a group');
+      return _run(() => _repo.joinGroup(g.id),
+          g.adminApprovalNeeded ? "Request sent. We'll tell you when the admin answers." : 'You have joined!',
+          membership: true, proofAction: 'join a group');
     }
     final paid = await context.pushPage<bool>(MaterialPageRoute(
       builder: (_) => PaymentMethodScreen(charge: groupCharge(g.id), total: g.price ?? 0),
@@ -157,9 +162,10 @@ class _GroupProfileScreenState extends ConsumerState<GroupProfileScreen> {
     GroupMembers members;
     try {
       members = await _repo.groupMembers(g.id);
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Couldn't load the members")));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorText(e, fallback: "Couldn't load the members"))));
       }
       return;
     } finally {
@@ -345,7 +351,7 @@ class _GroupProfileScreenState extends ConsumerState<GroupProfileScreen> {
       backgroundColor: AppColors.background,
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-        error: (e, _) => _error(),
+        error: (e, _) => _error(e),
         data: (g) => RefreshIndicator(
           color: AppColors.primary,
           onRefresh: () => ref.refresh(groupDetailProvider(widget.id).future),
@@ -354,6 +360,7 @@ class _GroupProfileScreenState extends ConsumerState<GroupProfileScreen> {
             children: [
               _header(g),
               if (!g.isMember) _joinCta(g),
+              if (g.requestCount > 0) _requestsTile(g),
               _discussions(g),
               if (g.isMember) ...[
                 const SizedBox(height: 12),
@@ -480,6 +487,24 @@ class _GroupProfileScreenState extends ConsumerState<GroupProfileScreen> {
 
   Widget _divider() => Container(width: 1, height: 34, color: AppColors.border);
 
+  // ── Requests to join (the admin) ───────────────────────────
+  Widget _requestsTile(GroupDetail g) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        child: Material(
+          color: AppColors.primarySurface,
+          borderRadius: BorderRadius.circular(14),
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            leading: const Icon(Icons.how_to_reg_outlined, color: AppColors.primary),
+            title: Text(g.requestCount == 1 ? '1 request to join' : '${g.requestCount} requests to join',
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5, color: AppColors.ink)),
+            subtitle: const Text('Approve or decline', style: TextStyle(fontSize: 12.5)),
+            trailing: const Icon(Icons.chevron_right, color: AppColors.primary),
+            onTap: () => context.pushPage(MaterialPageRoute(builder: (_) => GroupRequestsScreen(groupId: g.id))),
+          ),
+        ),
+      );
+
   // ── Join CTA (non-members) ─────────────────────────────────
   Widget _joinCta(GroupDetail g) => Padding(
         // 12 below the action card, as the members' Post row (the card no longer leaves a gap).
@@ -487,11 +512,12 @@ class _GroupProfileScreenState extends ConsumerState<GroupProfileScreen> {
         child: SizedBox(
           width: double.infinity,
           child: ElevatedButton(
-            onPressed: _busy ? null : () => _join(g),
+            // Asked already: nothing more to do until the admin answers.
+            onPressed: _busy || g.isPending ? null : () => _join(g),
             child: _busy
                 ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                 : Text(g.isPending
-                    ? 'Requested — pending approval'
+                    ? "Waiting for the admin's approval"
                     : g.needsPayment
                         ? 'Pay ₹${(g.price ?? 0).toStringAsFixed(0)} to join'
                         : g.isPaid
@@ -652,21 +678,11 @@ class _GroupProfileScreenState extends ConsumerState<GroupProfileScreen> {
         ),
       );
 
-  Widget _error() => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.cloud_off_rounded, size: 52, color: AppColors.textMuted),
-              const SizedBox(height: 14),
-              const Text("Couldn't load this group", style: TextStyle(color: AppColors.textSecondary)),
-              const SizedBox(height: 16),
-              OutlinedButton(
-                  onPressed: () => ref.invalidate(groupDetailProvider(widget.id)), child: const Text('Retry')),
-            ],
-          ),
-        ),
+  Widget _error(Object e) => LoadError(
+        error: e,
+        what: 'this group',
+        showBack: true,
+        onRetry: () => ref.invalidate(groupDetailProvider(widget.id)),
       );
 }
 

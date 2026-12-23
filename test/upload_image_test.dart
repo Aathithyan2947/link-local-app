@@ -112,7 +112,7 @@ void main() {
 
     test('with no reason from the server, the generic message stays', () {
       expect(uploadErrorMessage(Exception('socket'), 'Could not update photo'), 'Could not update photo');
-      expect(uploadErrorMessage(ApiException('Something went wrong'), 'Upload failed'), 'Upload failed');
+      expect(uploadErrorMessage(ApiException(ApiException.somethingWrong, isGeneric: true), 'Upload failed'), 'Upload failed');
     });
   });
 }

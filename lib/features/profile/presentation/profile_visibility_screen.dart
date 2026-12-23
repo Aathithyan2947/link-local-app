@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/error_banner.dart';
+import '../../../core/widgets/load_error.dart';
 import '../data/profile_repository.dart';
 
 const _profileVisibilityOptions = [
@@ -36,7 +38,7 @@ class _ProfileVisibilityScreenState extends ConsumerState<ProfileVisibilityScree
       final v = await ref.read(profileRepositoryProvider).getVisibilitySettings();
       if (mounted) setState(() => _selected = v['profileVisibility'] ?? 'all');
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = errorText(e));
     }
   }
 
@@ -50,7 +52,7 @@ class _ProfileVisibilityScreenState extends ConsumerState<ProfileVisibilityScree
       await ref.read(profileRepositoryProvider).setVisibilitySettings(profileVisibility: _selected);
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = errorText(e));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -67,7 +69,10 @@ class _ProfileVisibilityScreenState extends ConsumerState<ProfileVisibilityScree
       ),
       body: _selected == null
           ? (_error != null
-              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: ErrorBanner(message: _error!)))
+              ? LoadError.message(_error!, onRetry: () {
+                  setState(() => _error = null);
+                  _load();
+                })
               : const Center(child: CircularProgressIndicator(color: AppColors.primary)))
           : SafeArea(
               child: Column(

@@ -11,6 +11,7 @@ import '../../../core/validation/name_rules.dart';
 import '../../../core/validation/password_rules.dart';
 import '../../../core/widgets/auth_header.dart';
 import '../../../core/widgets/email_code_dialog.dart';
+import '../../../core/widgets/email_typo_hint.dart';
 import '../../../core/widgets/error_banner.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/terms_notice.dart';
@@ -125,7 +126,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       if (nameMsg != null) {
         _nameError = nameMsg;
       } else {
-        _error = e.toString();
+        _error = errorText(e);
       }
     });
   }
@@ -280,6 +281,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           onChanged: (_) => _typed('email'),
           onFocusLost: () => _left('email'),
         ),
+        EmailTypoHint(controller: _email, onFixed: () => _typed('email')),
         const SizedBox(height: 20),
         const Text('Create a strong password', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
         const SizedBox(height: 4),

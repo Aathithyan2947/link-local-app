@@ -6,6 +6,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/error_banner.dart';
+import '../../../core/widgets/load_error.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../business/data/business_repository.dart';
@@ -81,8 +82,10 @@ class _ServiceCategoryScreenState extends ConsumerState<ServiceCategoryScreen> {
         _picked = current?.subcategoryId;
         if (current != null && current.isPending) _pending = current;
       });
-    } catch (_) {
-      if (mounted) setState(() => _error = "Couldn't load your service. Go back and try again.");
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = errorText(e, fallback: "Couldn't load your service. Go back and try again."));
+      }
     } finally {
       if (mounted) setState(() => _loadingCurrent = false);
     }
@@ -187,7 +190,7 @@ class _ServiceCategoryScreenState extends ConsumerState<ServiceCategoryScreen> {
       }
       await _afterEdit(newName);
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = errorText(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -325,7 +328,7 @@ class _ServiceCategoryScreenState extends ConsumerState<ServiceCategoryScreen> {
                   ? const Center(child: CircularProgressIndicator())
                   : categoriesAsync.when(
                       loading: () => const Center(child: CircularProgressIndicator()),
-                      error: (e, _) => Center(child: Text('Failed to load services: $e')),
+                      error: (e, _) => LoadError(error: e, what: 'the services', onRetry: () => ref.invalidate(serviceCategoriesProvider)),
                       data: _buildList,
                     ),
             ),

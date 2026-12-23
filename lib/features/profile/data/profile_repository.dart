@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/dio_client.dart';
+import '../../../core/network/network_failure.dart';
 import 'profile_completion.dart';
 import 'profile_models.dart';
 
@@ -34,14 +35,15 @@ class ProfileRepository {
 
   Future<void> uploadPhoto(Uint8List bytes, String filename) => _wrap(
         () => _dio.post('/profiles/me/photo',
-            data: FormData.fromMap({'photo': MultipartFile.fromBytes(bytes, filename: filename)})),
+            data: FormData.fromMap({'photo': MultipartFile.fromBytes(bytes, filename: filename)}),
+            options: NoReply.tryAgain.options),
         (_) {},
       );
 
   /// Emails a 6-digit code to [email] before it can go on the account. Returns the code itself
   /// only on test servers.
   Future<String?> requestEmailCode(String email) => _wrap(
-      () => _dio.post('/profiles/me/email/code', data: {'email': email}),
+      () => _dio.post('/profiles/me/email/code', data: {'email': email}, options: NoReply.tryAgain.options),
       (d) => d is Map ? d['devOtp'] as String? : null);
 
   /// Sets the account's email with the [code] sent to it, or removes it (`null`).
@@ -158,7 +160,7 @@ class ProfileRepository {
   /// Records that the SP finished the onboarding chain. Idempotent server-side, so calling it
   /// again after a later edit keeps the original completion time.
   Future<void> markOnboardingComplete() async =>
-      _wrap(() => _dio.post('/profiles/me/onboarding-complete'), (_) {});
+      _wrap(() => _dio.post('/profiles/me/onboarding-complete', options: NoReply.resend.options), (_) {});
 
   /// profileVisibility/contactVisibility: all | area | apartment | only_me (contact also: has_ordered).
   Future<Map<String, String>> getVisibilitySettings() => _wrap(

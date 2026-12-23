@@ -145,7 +145,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
     }
     final fallback = widget.isEdit ? 'Could not save group' : 'Could not create group';
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(err.message == 'Something went wrong' ? fallback : err.message)),
+      SnackBar(content: Text(errorText(err, fallback: fallback))),
     );
   }
 

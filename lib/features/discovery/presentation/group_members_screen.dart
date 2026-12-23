@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/navigation/push_guard.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/load_error.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../home/presentation/widgets/home_widgets.dart';
 import '../../messages/presentation/chat_screen.dart';
@@ -64,17 +65,10 @@ class _GroupMembersScreenState extends ConsumerState<GroupMembersScreen> {
                   return const Center(child: CircularProgressIndicator(color: AppColors.primary));
                 }
                 if (snap.hasError) {
-                  return Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text("Couldn't load the members", style: TextStyle(color: AppColors.textSecondary)),
-                        TextButton(
-                          onPressed: () => setState(() => _members = _load()),
-                          child: const Text('Retry'),
-                        ),
-                      ],
-                    ),
+                  return LoadError(
+                    error: snap.error!,
+                    what: 'the members',
+                    onRetry: () => setState(() => _members = _load()),
                   );
                 }
                 return _list(snap.data!);

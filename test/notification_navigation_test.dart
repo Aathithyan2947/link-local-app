@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:link_local/core/network/dio_client.dart';
+import 'package:link_local/features/address/presentation/address_proof_screen.dart';
 import 'package:link_local/features/auth/application/auth_controller.dart';
 import 'package:link_local/features/discovery/presentation/event_detail_screen.dart';
 import 'package:link_local/features/discovery/presentation/group_profile_screen.dart';
+import 'package:link_local/features/discovery/presentation/group_requests_screen.dart';
+import 'package:link_local/features/discovery/presentation/service_provider_detail_screen.dart';
 import 'package:link_local/features/feed/presentation/post_detail_screen.dart';
 import 'package:link_local/features/messages/data/message_models.dart';
 import 'package:link_local/features/messages/data/messages_repository.dart' show threadProvider;
@@ -15,6 +18,8 @@ import 'package:link_local/features/notifications/data/notifications_repository.
 import 'package:link_local/features/notifications/presentation/notification_navigation.dart';
 import 'package:link_local/features/notifications/presentation/notifications_screen.dart';
 import 'package:link_local/features/orders/presentation/order_tracking_screen.dart';
+import 'package:link_local/features/payouts/presentation/payouts_screen.dart';
+import 'package:link_local/features/referrals/presentation/referrals_screen.dart';
 
 class _SignedOut extends AuthController {
   @override
@@ -23,6 +28,14 @@ class _SignedOut extends AuthController {
 
 class _FakeNotifications implements NotificationsRepository {
   final markedRead = <int>[];
+  bool offline = false;
+
+  @override
+  Future<void> markAllRead() async {
+    if (offline) {
+      throw DioException.connectionTimeout(timeout: Duration.zero, requestOptions: RequestOptions(path: '/x'));
+    }
+  }
 
   @override
   Future<void> markRead(int id) async => markedRead.add(id);
@@ -55,8 +68,8 @@ Future<_FakeNotifications> _open(WidgetTester tester, List<AppNotification> item
         notificationsProvider.overrideWith((ref) async => items),
         unreadCountProvider.overrideWith((ref) async => items.length),
         // The customer (user 77) who sent the message.
-        threadProvider.overrideWith(
-          (ref, otherId) async => ChatThread(otherId: otherId, otherName: 'Priya Customer', messages: const []),
+        threadProvider.overrideWithBuild(
+          (ref, chat) async => ChatThread(otherId: chat.otherId, otherName: 'Priya Customer', messages: const []),
         ),
       ],
       child: const MaterialApp(home: NotificationsScreen()),
@@ -96,6 +109,14 @@ void main() {
     expect(repo.markedRead, [3]);
   });
 
+  testWidgets('Mark all read says so when it could not', (tester) async {
+    final repo = await _open(tester, [_n(1, 'Hello')]);
+    repo.offline = true;
+    await tester.tap(find.text('Mark all read'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining("We can't reach Link Local right now."), findsOneWidget);
+  });
+
   group('notificationScreen', () {
     test('comment → the post', () {
       final s = notificationScreen(_n(1, 'New comment', entityType: 'post', entityId: 11));
@@ -116,6 +137,21 @@ void main() {
         notificationScreen(_n(1, 'x', entityType: 'order', entityId: 9)),
         isA<OrderTrackingScreen>().having((w) => w.orderId, 'orderId', 9),
       );
+    });
+    test('a request to join → its answers; other group news → the group', () {
+      expect(
+        notificationScreen(_n(1, 'x', type: 'group_request', entityType: 'group', entityId: 10)),
+        isA<GroupRequestsScreen>().having((w) => w.groupId, 'groupId', 10),
+      );
+      expect(notificationScreen(_n(1, 'x', type: 'group_update', entityType: 'group', entityId: 10)),
+          isA<GroupProfileScreen>());
+    });
+    test('address proof, referral, payout and review → where they are looked after', () {
+      Widget? to(String entity) => notificationScreen(_n(1, 'x', entityType: entity, entityId: 4));
+      expect(to('address_proof'), isA<AddressProofScreen>());
+      expect(to('referral'), isA<ReferralsScreen>());
+      expect(to('payout'), isA<PayoutsScreen>());
+      expect(to('sp_profile'), isA<ServiceProviderDetailScreen>().having((w) => w.id, 'id', 4));
     });
     test('unknown or missing target → none', () {
       expect(notificationScreen(_n(1, 'x', entityType: 'mystery', entityId: 1)), isNull);

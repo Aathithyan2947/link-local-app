@@ -182,7 +182,7 @@ void main() {
       expect(find.text('This profile is private'), findsOneWidget);
       expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
       expect(find.text('anyone up for a run?'), findsNothing);
-      expect(find.text('Retry'), findsNothing, reason: "retrying won't change their setting");
+      expect(find.text('Try again'), findsNothing, reason: "retrying won't change their setting");
       expect(find.byType(BackButton), findsOneWidget, reason: 'the app bar keeps its back button');
       expect(find.byIcon(Icons.chevron_left), findsNothing, reason: 'and the page adds no second one');
     });
@@ -198,8 +198,8 @@ void main() {
       final feed = _Feed()..reject = _status(500, 'Internal server error');
       await _pump(tester, page: const UserPostsScreen(userId: 50, name: 'Ravi'), feed: feed);
       expect(find.text('This profile is private'), findsNothing);
-      expect(find.text("Couldn't load the posts"), findsOneWidget);
-      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('We couldn\'t load the posts. Please try again.'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
     });
 
     testWidgets('a visible profile still lists the posts', (tester) async {

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/auth/auth_scope.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/push/push_notifications.dart';
 import '../../../core/storage/intro_seen.dart';
 import '../../../core/storage/signup_progress.dart';
@@ -11,12 +12,16 @@ import '../data/auth_repository.dart';
 enum AuthStatus { unknown, authenticated, unauthenticated }
 
 class AuthState {
-  const AuthState({this.status = AuthStatus.unknown, this.user, this.signupUnfinished = false});
+  const AuthState({this.status = AuthStatus.unknown, this.user, this.signupUnfinished = false, this.startupError});
   final AuthStatus status;
   final AppUser? user;
 
   /// A new account that hasn't picked Resident or Service Provider yet ([SignupProgress]).
   final bool signupUnfinished;
+
+  /// Set when the app opened but couldn't check the saved login (no connection): the member is
+  /// neither in nor out yet, and the splash screen shows this with "Try again".
+  final String? startupError;
 
   AuthState copyWith({AuthStatus? status, AppUser? user, bool? signupUnfinished}) => AuthState(
         status: status ?? this.status,
@@ -58,10 +63,26 @@ class AuthController extends Notifier<AuthState> {
     try {
       final user = await _repo.me();
       await _signIn(user);
-    } catch (_) {
+    } catch (e) {
+      final err = ApiException.from(e);
+      final status = err.statusCode ?? 0;
+      // Only an answer about the login ends it. Opening the app with no connection, or while the
+      // server is busy or down, used to sign the member out.
+      if (err.network != null || status == 429 || status >= 500) {
+        final serverError = err.network == null && status >= 500;
+        _setAuthState(AuthState(
+            startupError: serverError ? 'Something went wrong on our side. Please try again.' : err.message));
+        return;
+      }
       await _tokens.clear();
       _setAuthState(const AuthState(status: AuthStatus.unauthenticated));
     }
+  }
+
+  /// "Try again" on the splash screen, after [AuthState.startupError].
+  Future<void> retryStartup() async {
+    _setAuthState(const AuthState());
+    await _bootstrap();
   }
 
   Future<void> login({required String identifier, required String password}) async {

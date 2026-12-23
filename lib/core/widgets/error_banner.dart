@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../network/network_failure.dart';
 import '../theme/app_colors.dart';
 
 /// Distinguishes "this failed" from "this worked, but check it" — a coarse GPS
@@ -17,6 +18,8 @@ class ErrorBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final isWarning = tone == BannerTone.warning;
     final color = isWarning ? AppColors.warning : AppColors.error;
+    // A connection problem ends with a short code for support; it goes on its own small line.
+    final (:text, :code) = splitFailureCode(message);
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -31,7 +34,18 @@ class ErrorBanner extends StatelessWidget {
             children: [
               Icon(isWarning ? Icons.warning_amber_rounded : Icons.error_outline, color: color, size: 20),
               const SizedBox(width: 10),
-              Expanded(child: Text(message, style: TextStyle(color: color))),
+              Expanded(
+                child: code == null
+                    ? Text(text, style: TextStyle(color: color))
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(text, style: TextStyle(color: color)),
+                          const SizedBox(height: 2),
+                          Text('Code $code', style: const TextStyle(color: AppColors.textSecondary, fontSize: 11.5)),
+                        ],
+                      ),
+              ),
             ],
           ),
           ?action,

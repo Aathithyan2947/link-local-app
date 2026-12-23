@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/dio_client.dart';
+import '../../../core/network/network_failure.dart';
 import 'payment_charge.dart';
 
 /// What the app opens checkout with: Razorpay's order and public key, or the mock gateway.
@@ -96,7 +97,7 @@ class PaymentsRepository {
       'purpose': charge.purpose,
       'entityId': charge.entityId,
       if (charge.couponCode != null && charge.couponCode!.isNotEmpty) 'couponCode': charge.couponCode,
-    });
+    }, options: NoReply.tryAgain.options); // nothing is charged yet
     return PaymentIntent.fromJson(res.data['data'] as Map<String, dynamic>);
   }
 
@@ -106,7 +107,7 @@ class PaymentsRepository {
       'gatewayOrderId': orderId,
       'gatewayPaymentId': paymentId,
       'signature': ?signature,
-    });
+    }, options: NoReply.resend.options); // the server records a payment once, however often it's told
     return PaymentIntent.fromJson(res.data['data'] as Map<String, dynamic>);
   }
 

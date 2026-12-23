@@ -1,5 +1,4 @@
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -7,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/load_error.dart';
 import '../../home/presentation/widgets/home_widgets.dart';
 import '../../messages/presentation/chat_screen.dart';
 import '../data/order_models.dart';
@@ -63,7 +63,7 @@ class IncomingOrdersScreen extends ConsumerWidget {
       }
     } catch (e) {
       if (context.mounted) {
-        final message = e is DioException ? ApiException.fromDio(e).message : 'Something went wrong. Please try again.';
+        final message = errorText(e);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
     } finally {
@@ -141,7 +141,7 @@ class IncomingOrdersScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-        error: (e, _) => Center(child: OutlinedButton(onPressed: () => ref.invalidate(incomingOrdersProvider), child: const Text('Retry'))),
+        error: (e, _) => LoadError(error: e, what: 'your orders', onRetry: () => ref.invalidate(incomingOrdersProvider)),
         data: (orders) {
           final needsAction = orders.where((o) => _needsActionStatuses.contains(o.status)).toList();
           final ongoing = orders.where((o) => _ongoingStatuses.contains(o.status)).toList();

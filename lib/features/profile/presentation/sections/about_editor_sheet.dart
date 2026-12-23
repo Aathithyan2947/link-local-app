@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/load_error.dart';
 import '../../data/profile_models.dart';
 import '../../data/profile_repository.dart';
 
@@ -189,7 +191,7 @@ class _AboutEditorSheetState extends ConsumerState<_AboutEditorSheet> {
         _initial = _payloadKey();
       });
     } catch (e) {
-      if (mounted) setState(() => _loadError = e.toString());
+      if (mounted) setState(() => _loadError = errorText(e));
     }
   }
 
@@ -246,7 +248,7 @@ class _AboutEditorSheetState extends ConsumerState<_AboutEditorSheet> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = e.toString();
+          _error = errorText(e);
         });
       }
     }
@@ -336,24 +338,10 @@ class _AboutEditorSheetState extends ConsumerState<_AboutEditorSheet> {
 
   Widget _body() {
     if (_loadError != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(_loadError!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.error)),
-              TextButton(
-                onPressed: () {
-                  setState(() => _loadError = null);
-                  _load();
-                },
-                child: const Text('Retry'),
-              ),
-            ],
-          ),
-        ),
-      );
+      return LoadError.message(_loadError!, onRetry: () {
+        setState(() => _loadError = null);
+        _load();
+      });
     }
     final catalogs = _catalogs;
     if (catalogs == null) return const Center(child: CircularProgressIndicator());

@@ -33,23 +33,29 @@ Conversation _chat(int id, String name) => Conversation.fromJson({
 /// [broken] makes every send fail outright.
 class _Messages implements MessagesRepository {
   final sent = <({int to, String content, String? entityType, int? entityId})>[];
+  final clientIds = <String>[];
   final refuse = <int, String>{};
   bool broken = false;
+  int tries = 0;
+  /// The connection goes after this many messages.
+  int? breaksAfter;
   List<Conversation> chats = [_chat(7, 'Priya'), _chat(8, 'Ravi'), _chat(9, 'Meena')];
 
   @override
   Future<List<Conversation>> conversations() async => chats;
 
   @override
-  Future<void> send({
+  Future<int> send({
     required int receiverId,
     required String content,
+    required String clientId,
     String? messageType,
     String? entityType,
     int? entityId,
   }) async {
     final req = RequestOptions(path: '/messages');
-    if (broken) throw DioException(requestOptions: req, type: DioExceptionType.connectionError);
+    tries++;
+    if (broken || sent.length == breaksAfter) throw DioException(requestOptions: req, type: DioExceptionType.connectionError);
     final why = refuse[receiverId];
     if (why != null) {
       throw DioException(
@@ -59,6 +65,8 @@ class _Messages implements MessagesRepository {
       );
     }
     sent.add((to: receiverId, content: content, entityType: entityType, entityId: entityId));
+    clientIds.add(clientId);
+    return sent.length;
   }
 
   @override
@@ -210,7 +218,7 @@ void main() {
     expect(find.text("Sent to Priya\nCouldn't send to Ravi: You can't message this person."), findsOneWidget);
   });
 
-  testWidgets('if nothing goes out: "Could not share", nothing counted, the sheet stays', (tester) async {
+  testWidgets('with no connection: the reason is said once, nothing counted, the sheet stays', (tester) async {
     final (_, feed) = await _openCard(tester, setUp: (m) => m.broken = true);
     await _openSheet(tester);
     await tester.tap(find.text('Priya'));
@@ -219,8 +227,23 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(feed.shares, isEmpty);
-    expect(find.text('Could not share'), findsOneWidget);
+    expect(find.text("We can't reach Link Local right now. Please try again in a minute. (N2C)"), findsOneWidget);
     expect(find.text('Send to'), findsOneWidget);
+  });
+
+  testWidgets('losing the connection part-way: says who got it, and stops trying', (tester) async {
+    final (messages, _) = await _openCard(tester, setUp: (m) => m.breaksAfter = 1);
+    await _openSheet(tester);
+    for (final name in ['Priya', 'Ravi', 'Meena']) {
+      await tester.tap(find.text(name));
+      await tester.pump();
+    }
+    await tester.tap(find.text('Send to 3'));
+    await tester.pumpAndSettle();
+
+    const why = "We can't reach Link Local right now. Please try again in a minute. (N2C)";
+    expect(find.text("Sent to Priya\nCouldn't send to Ravi: $why\nCouldn't send to Meena: $why"), findsOneWidget);
+    expect(messages.tries, 2, reason: "Meena isn't tried: it would only wait to fail the same way");
   });
 
   group('BUG-061: sharing with no chats yet', () {
@@ -315,8 +338,8 @@ void main() {
           overrides: [
             dioProvider.overrideWithValue(Dio()),
             authControllerProvider.overrideWith(_SignedOut.new),
-            threadProvider.overrideWith(
-              (ref, id) async => ChatThread(otherId: id, otherName: 'Priya', messages: [ChatMessage.fromJson(message)]),
+            threadProvider.overrideWithBuild(
+              (ref, chat) async => ChatThread(otherId: chat.otherId, otherName: 'Priya', messages: [ChatMessage.fromJson(message)]),
             ),
             conversationsProvider.overrideWith((ref) async => const []),
             unreadCountProvider.overrideWith((ref) async => 0),

@@ -71,7 +71,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         context.push(Routes.otp, extra: OtpArgs(mobile: _phone.text.trim(), purpose: 'login', devOtp: devOtp));
       }
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() => _error = errorText(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -112,7 +112,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       final err = ApiException.from(e);
       setState(() {
         _emailError = err.fieldError('identifier');
-        if (_emailError == null) _error = e.toString();
+        if (_emailError == null) _error = errorText(e);
       });
     } finally {
       if (mounted) setState(() => _loading = false);

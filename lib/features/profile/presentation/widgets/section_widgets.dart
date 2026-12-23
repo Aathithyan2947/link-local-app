@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 
 /// Standard scaffold for a profile section editor.
@@ -119,7 +120,7 @@ Future<bool?> showFormSheet(BuildContext context, {required String title, requir
                         } catch (e) {
                           setSheet(() => saving = false);
                           if (ctx.mounted) {
-                            ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text('$e')));
+                            ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(errorText(e))));
                           }
                         }
                       },

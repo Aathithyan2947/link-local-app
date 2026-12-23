@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/load_error.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../home/presentation/widgets/home_widgets.dart';
 import '../../feed/presentation/post_detail_screen.dart';
@@ -36,13 +37,7 @@ class UserProfileScreen extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
         error: (e, _) => isPrivateProfileError(e)
             ? const PrivateProfileView()
-            : Center(
-                child: OutlinedButton(
-                  onPressed: () => ref.invalidate(publicProfileProvider(id)),
-                  style: OutlinedButton.styleFrom(minimumSize: const Size(120, 44)),
-                  child: const Text('Retry'),
-                ),
-              ),
+            : LoadError(error: e, what: 'this profile', showBack: true, onRetry: () => ref.invalidate(publicProfileProvider(id))),
         data: (p) => RefreshIndicator(
           color: AppColors.primary,
           onRefresh: () => ref.refresh(publicProfileProvider(id).future),

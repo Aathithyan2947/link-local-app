@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../address/presentation/address_proof_gate.dart';
 
 import '../../../core/config/app_config.dart';
@@ -146,7 +147,8 @@ class _CartReviewScreenState extends ConsumerState<CartReviewScreen> {
       }
     } catch (e) {
       if (!mounted || handleAddressProofError(context, e, action: 'place an order')) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not place order')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorText(e, fallback: 'Could not place order'))));
     } finally {
       if (mounted) setState(() => _placing = false);
     }

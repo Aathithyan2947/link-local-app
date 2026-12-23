@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/input_formatters.dart';
 import '../../discovery/discovery_repository.dart';
@@ -69,9 +70,10 @@ class _SpRatesScreenState extends ConsumerState<SpRatesScreen> {
       ref.invalidate(serviceProviderDetailProvider);
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Charges saved')));
       Navigator.of(context).pop();
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not save charges')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorText(e, fallback: 'Could not save charges'))));
     } finally {
       if (mounted) setState(() => _saving = false);
     }

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/load_error.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../feed/data/post_models.dart' show relativeTime;
 import 'order_tracking_screen.dart';
@@ -62,14 +63,10 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
       ),
       body: myOrders.when(
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-        error: (e, _) => Center(
-          child: OutlinedButton(onPressed: () => ref.invalidate(myOrdersProvider), child: const Text('Retry')),
-        ),
+        error: (e, _) => LoadError(error: e, what: 'your payments', onRetry: () => ref.invalidate(myOrdersProvider)),
         data: (mine) => incoming.when(
           loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-          error: (e, _) => Center(
-            child: OutlinedButton(onPressed: () => ref.invalidate(incomingOrdersProvider), child: const Text('Retry')),
-          ),
+          error: (e, _) => LoadError(error: e, what: 'your payments', onRetry: () => ref.invalidate(incomingOrdersProvider)),
           data: (received) {
             final rows = <_PaymentRow>[
               for (final o in mine)

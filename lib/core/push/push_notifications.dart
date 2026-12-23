@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../firebase_options.dart';
 import '../network/dio_client.dart';
+import '../network/network_failure.dart';
 
 /// Push notifications through Firebase Cloud Messaging. The backend sends one for every in-app
 /// notification (respecting the member's notification settings); the app registers this phone
@@ -69,12 +70,22 @@ Future<bool> initPush() async {
   }
 }
 
+/// Takes the messages from [userId] off the phone's notifications: they're being read. The
+/// backend tags them `message-<sender>`, so one chat is one notification (Android; an iPhone
+/// groups them, and gets no pushes yet).
+Future<void> clearChatNotification(int userId) async {
+  if (!Platform.isAndroid) return;
+  await _local.cancel(id: 0, tag: 'message-$userId');
+}
+
 /// Android: shows a notification that arrived while the app is open (iOS does it itself).
 Future<void> showForegroundNotification(RemoteMessage message) async {
   final n = message.notification;
   if (n == null || !Platform.isAndroid) return;
+  // Under the same tag and id as the system uses, so a chat stays one notification.
+  final tag = n.android?.tag;
   await _local.show(
-    id: message.hashCode,
+    id: tag == null ? message.hashCode : 0,
     title: n.title,
     body: n.body,
     notificationDetails: NotificationDetails(
@@ -85,6 +96,7 @@ Future<void> showForegroundNotification(RemoteMessage message) async {
         importance: Importance.high,
         priority: Priority.high,
         icon: 'ic_stat_linklocal',
+        tag: tag,
         color: const Color(0xFF0E7C4F),
       ),
     ),
@@ -126,7 +138,8 @@ class PushRegistrar {
 
   Future<void> _send(String token) async {
     _token = token;
-    await _dio.post('/devices', data: {'token': token, 'platform': Platform.isIOS ? 'ios' : 'android'});
+    await _dio.post('/devices',
+        data: {'token': token, 'platform': Platform.isIOS ? 'ios' : 'android'}, options: NoReply.resend.options);
   }
 
   /// Before signing out: this phone stops getting the account's notifications. Best effort.

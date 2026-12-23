@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/widgets/load_error.dart';
 import '../../address/presentation/address_proof_gate.dart';
 
 import '../../../core/navigation/push_guard.dart';
@@ -54,20 +55,7 @@ class UserPostsScreen extends ConsumerWidget {
         // profile does (BUG-104), with no Retry.
         error: (e, _) => isPrivateProfileError(e)
             ? const PrivateProfileView(showBack: false)
-            : Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text("Couldn't load the posts"),
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: () => ref.invalidate(userPostsProvider(userId)),
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(120, 44)),
-                      child: const Text('Retry'),
-                    ),
-                  ],
-                ),
-              ),
+            : LoadError(error: e, what: 'the posts', onRetry: () => ref.invalidate(userPostsProvider(userId))),
         data: (posts) {
           if (posts.isEmpty) {
             return Center(child: Text(mine ? "You haven't posted yet." : 'No posts yet.'));

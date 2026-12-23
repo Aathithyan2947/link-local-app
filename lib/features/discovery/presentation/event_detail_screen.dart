@@ -4,6 +4,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_exception.dart';
+import '../../../core/widgets/load_error.dart';
 import '../../address/presentation/address_proof_gate.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -125,7 +127,8 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
     } catch (e) {
       if (!mounted) return;
       if (proofAction != null && handleAddressProofError(context, e, action: proofAction)) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Something went wrong')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorText(e, fallback: 'Something went wrong'))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -185,7 +188,7 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
       backgroundColor: AppColors.background,
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-        error: (e, _) => _error(),
+        error: (e, _) => _error(e),
         data: (e) {
           _fillMyReview(e);
           _refreshAtNextChange(e);
@@ -675,21 +678,11 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
         child: child,
       );
 
-  Widget _error() => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.cloud_off_rounded, size: 52, color: AppColors.textMuted),
-              const SizedBox(height: 14),
-              const Text("Couldn't load this event", style: TextStyle(color: AppColors.textSecondary)),
-              const SizedBox(height: 16),
-              OutlinedButton(
-                  onPressed: () => ref.invalidate(eventDetailProvider(widget.id)), child: const Text('Retry')),
-            ],
-          ),
-        ),
+  Widget _error(Object e) => LoadError(
+        error: e,
+        what: 'this event',
+        showBack: true,
+        onRetry: () => ref.invalidate(eventDetailProvider(widget.id)),
       );
 }
 

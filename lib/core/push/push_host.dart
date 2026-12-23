@@ -107,17 +107,15 @@ class _PushHostState extends ConsumerState<PushHost> {
     final data = message.data;
     final sender = data['entityType'] == 'message' ? int.tryParse('${data['entityId'] ?? ''}') : null;
     if (sender != null) {
-      ref
-        ..invalidate(messages.threadProvider(sender))
-        ..invalidate(messages.conversationsProvider)
-        ..invalidate(messages.unreadCountProvider);
-      // Reading that chat already: it updates in place, so no banner and nothing left unread.
+      // Reading that chat already: it updates in place (which marks it read), so no banner.
       if (sender == messages.openChatUserId.value) {
-        final id = int.tryParse('${data['notificationId'] ?? ''}');
-        if (id != null) await ref.read(notificationsRepositoryProvider).markRead(id).catchError((_) {});
-        _refreshInbox();
+        await ref.read(messages.threadProvider(sender).notifier).refresh();
         return;
       }
+      // Any other chat catches up when it's opened; loading it now would mark it read.
+      ref
+        ..invalidate(messages.conversationsProvider)
+        ..invalidate(messages.unreadCountProvider);
     }
     _refreshInbox();
     await showForegroundNotification(message);

@@ -3,8 +3,10 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/error_banner.dart';
+import '../../../core/widgets/load_error.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../auth/application/auth_controller.dart';
 import '../data/address_models.dart';
@@ -71,7 +73,7 @@ class _AddressProofScreenState extends ConsumerState<AddressProofScreen> {
         Navigator.pop(context);
       }
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() => _error = errorText(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -85,7 +87,7 @@ class _AddressProofScreenState extends ConsumerState<AddressProofScreen> {
       appBar: AppBar(title: const Text('Address Proof')),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('$e')),
+        error: (e, _) => LoadError(error: e, what: 'your address', onRetry: () => ref.invalidate(myAddressProofProvider)),
         data: (info) {
           if (!info.hasAddress) {
             // Skipped at sign-up: the address screen goes on to the proof once it's saved.
